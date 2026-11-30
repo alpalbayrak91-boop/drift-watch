@@ -1,9 +1,23 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Drift-Watch v4.1.0: Sequential API/Policy/Quota Drift Radar & RFC 6962 Transparency Engine."""
+"""Drift-Watch v4.0.0: Sequential API/Policy/Quota Drift Radar & RFC 6962 Transparency Engine."""
 
 from __future__ import annotations
 
+from .calendar_window_guard import (
+    EPOCH_2026_START_MS,
+    EPOCH_2100_END_MS,
+    ParsedUtcTimestamp,
+    QuotaWindowLedger,
+    civil_from_days,
+    days_from_civil,
+    days_in_gregorian_month,
+    is_gregorian_leap,
+    is_valid_gregorian_date,
+    is_within_symmetric_day_window,
+    lock80_daily_cap_allows,
+    parse_strict_iso8601_utc,
+)
 from .cli import SARIF_RULES, build_sarif_v210_report, main as cli_main, scan_trace_document
 from .merkle_transparency import (
     EMPTY_TREE_SHA256,
@@ -72,6 +86,8 @@ __all__ = [
     "DEEPGRAM_RATES_UCR_PER_MIN",
     "EMPTY_TREE_SHA256",
     "EMPTY_TREE_SHA256_HEX",
+    "EPOCH_2026_START_MS",
+    "EPOCH_2100_END_MS",
     "FORBIDDEN_VOICE_FIELDS",
     "MAX_SAFE_JCS_INT",
     "MINUTES_PER_SLOT",
@@ -86,6 +102,8 @@ __all__ = [
     "ConditionalPollStateMachine",
     "CorroboratedDriftMonitor",
     "PageHinkleyDetector",
+    "ParsedUtcTimestamp",
+    "QuotaWindowLedger",
     "Rfc6962MerkleAccumulator",
     "RollingZScoreBaseline",
     "StaticThresholdBaseline",
@@ -98,12 +116,20 @@ __all__ = [
     "build_sarif_v210_report",
     "build_transparency_receipt",
     "ceil_pcm16_chunk_ucr",
+    "civil_from_days",
     "cli_main",
+    "days_from_civil",
+    "days_in_gregorian_month",
     "evaluate_contract_drift",
     "exact_vad_active_sec",
     "extract_clause_scoped_contract",
+    "is_gregorian_leap",
+    "is_valid_gregorian_date",
+    "is_within_symmetric_day_window",
     "jcs_canonical_bytes",
     "jcs_canonical_str",
+    "lock80_daily_cap_allows",
+    "parse_strict_iso8601_utc",
     "require_finite_number",
     "require_strict_int",
     "rfc6962_leaf_hash",
