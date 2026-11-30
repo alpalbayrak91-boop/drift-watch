@@ -4,6 +4,20 @@
 
 from __future__ import annotations
 
+from .calendar_window_guard import (
+    EPOCH_2026_START_MS,
+    EPOCH_2100_END_MS,
+    ParsedUtcTimestamp,
+    QuotaWindowLedger,
+    civil_from_days,
+    days_from_civil,
+    days_in_gregorian_month,
+    is_gregorian_leap,
+    is_valid_gregorian_date,
+    is_within_symmetric_day_window,
+    lock80_daily_cap_allows,
+    parse_strict_iso8601_utc,
+)
 from .cli import SARIF_RULES, build_sarif_v210_report, main as cli_main, scan_trace_document
 from .merkle_transparency import (
     EMPTY_TREE_SHA256,
@@ -56,6 +70,8 @@ __all__ = [
     "__version__",
     "EMPTY_TREE_SHA256",
     "EMPTY_TREE_SHA256_HEX",
+    "EPOCH_2026_START_MS",
+    "EPOCH_2100_END_MS",
     "MAX_SAFE_JCS_INT",
     "MINUTES_PER_SLOT",
     "SARIF_RULES",
@@ -67,6 +83,8 @@ __all__ = [
     "ConditionalPollStateMachine",
     "CorroboratedDriftMonitor",
     "PageHinkleyDetector",
+    "ParsedUtcTimestamp",
+    "QuotaWindowLedger",
     "Rfc6962MerkleAccumulator",
     "RollingZScoreBaseline",
     "StaticThresholdBaseline",
@@ -77,11 +95,19 @@ __all__ = [
     "bezout_modular_inverse",
     "build_sarif_v210_report",
     "build_transparency_receipt",
+    "civil_from_days",
     "cli_main",
+    "days_from_civil",
+    "days_in_gregorian_month",
     "evaluate_contract_drift",
     "extract_clause_scoped_contract",
+    "is_gregorian_leap",
+    "is_valid_gregorian_date",
+    "is_within_symmetric_day_window",
     "jcs_canonical_bytes",
     "jcs_canonical_str",
+    "lock80_daily_cap_allows",
+    "parse_strict_iso8601_utc",
     "require_finite_number",
     "require_strict_int",
     "rfc6962_leaf_hash",
