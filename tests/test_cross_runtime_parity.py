@@ -61,6 +61,8 @@ def _strip_ts_for_legacy_node(ts_source: str) -> str:
 
 
 _NODE_DRIVER_JS = r"""
+import { webcrypto as _nodeWebCrypto } from "node:crypto";
+if (!globalThis.crypto) { globalThis.crypto = _nodeWebCrypto; }
 import { pathToFileURL } from "node:url";
 
 const workerUrl = process.env.DW_WORKER_URL;
