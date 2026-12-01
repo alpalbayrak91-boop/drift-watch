@@ -79,7 +79,13 @@ def parse_observability_shield(wrangler_path: Path = DEFAULT_WRANGLER_PATH) -> D
         "logs_enabled": False,
         "logs_head_sampling_rate": None,
         "invocation_logs": None,
+        "logs_persist": None,
+        "logs_destinations": [],
         "traces_enabled": None,
+        "traces_head_sampling_rate": None,
+        "traces_persist": None,
+        "observability_monthly_budget_mib": None,
+        "observability_lock80_mib": None,
         "workers_ai_mode": None,
         "shield_compliant": False,
     }
@@ -111,18 +117,39 @@ def parse_observability_shield(wrangler_path: Path = DEFAULT_WRANGLER_PATH) -> D
                 shield["logs_head_sampling_rate"] = float(v_clean)
             elif k == "invocation_logs":
                 shield["invocation_logs"] = v_clean == "true"
+            elif k == "persist":
+                shield["logs_persist"] = v_clean == "true"
+            elif k == "destinations" and v.startswith("[") and v.endswith("]"):
+                inner = v[1:-1].strip()
+                shield["logs_destinations"] = [
+                    item.strip().strip('"').strip("'")
+                    for item in inner.split(",")
+                    if item.strip()
+                ]
         elif section == "observability.traces":
             if k == "enabled":
                 shield["traces_enabled"] = v_clean == "true"
-        elif section == "vars" and k == "WORKERS_AI_MODE":
-            shield["workers_ai_mode"] = v_clean
+            elif k == "head_sampling_rate":
+                shield["traces_head_sampling_rate"] = float(v_clean)
+            elif k == "persist":
+                shield["traces_persist"] = v_clean == "true"
+        elif section == "vars":
+            if k == "WORKERS_AI_MODE":
+                shield["workers_ai_mode"] = v_clean
+            elif k == "OBSERVABILITY_MONTHLY_BUDGET_MIB":
+                shield["observability_monthly_budget_mib"] = int(v_clean)
+            elif k == "OBSERVABILITY_LOCK80_MIB":
+                shield["observability_lock80_mib"] = int(v_clean)
 
     shield["shield_compliant"] = bool(
         shield["observability_enabled"] is True
         and shield["head_sampling_rate"] == 0.10
         and shield["logs_head_sampling_rate"] == 0.10
         and shield["invocation_logs"] is False
+        and shield["logs_persist"] is False
+        and len(shield["logs_destinations"]) >= 1
         and shield["traces_enabled"] is False
+        and shield["traces_persist"] is False
         and shield["workers_ai_mode"] == "DETERMINISTIC_REGEX_ONLY"
     )
     return shield

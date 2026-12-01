@@ -77,9 +77,40 @@ from .weyl_scheduler import (
     weyl_slot,
 )
 
+from .sadw_obs_quota_guard import (
+    CF_HALF_BUDGET_MIB,
+    CF_HARD_STOP_MIB,
+    CF_LOCK80_BUDGET_MIB,
+    CF_MONTHLY_BUDGET_MIB,
+    CloudflareObservabilityGuard,
+    SadwProviderArm,
+    SadwZombieOffPeakRouter,
+    classify_upstream_http_outcome,
+    is_deepseek_offpeak_utc,
+    is_window_offpeak_utc,
+    parse_wrangler_toml_subset,
+    run_sadw_crn_ablation,
+    sadw_obs_zero_cash_bin_gate_bps,
+    sadw_obs_zero_cash_gate_bps,
+)
+
 __version__ = "4.0.0"
 
 __all__ = [
+    "CF_HALF_BUDGET_MIB",
+    "CF_HARD_STOP_MIB",
+    "CF_LOCK80_BUDGET_MIB",
+    "CF_MONTHLY_BUDGET_MIB",
+    "CloudflareObservabilityGuard",
+    "SadwProviderArm",
+    "SadwZombieOffPeakRouter",
+    "classify_upstream_http_outcome",
+    "is_deepseek_offpeak_utc",
+    "is_window_offpeak_utc",
+    "parse_wrangler_toml_subset",
+    "run_sadw_crn_ablation",
+    "sadw_obs_zero_cash_bin_gate_bps",
+    "sadw_obs_zero_cash_gate_bps",
     "__version__",
     "BYTES_PER_MIN_PCM16_16K",
     "BYTES_PER_SEC_PCM16_16K",
