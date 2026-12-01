@@ -94,9 +94,30 @@ from .sadw_obs_quota_guard import (
     sadw_obs_zero_cash_gate_bps,
 )
 
+from .tls_saas_passkey_aws_guard import (
+    AWS_EXPLORE_6_TASKS,
+    AwsFreePlanShieldReport,
+    CfSaasPasskeyCtiReport,
+    TlsAriScheduleReport,
+    evaluate_aws_free_plan_shield,
+    evaluate_cf_saas_and_passkey_route,
+    evaluate_tls_ari_schedule,
+    run_crn500_drift_guard_ablation,
+    tls_saas_passkey_aws_zero_cash_gate_bps,
+)
+
 __version__ = "4.0.0"
 
 __all__ = [
+    "AWS_EXPLORE_6_TASKS",
+    "AwsFreePlanShieldReport",
+    "CfSaasPasskeyCtiReport",
+    "TlsAriScheduleReport",
+    "evaluate_aws_free_plan_shield",
+    "evaluate_cf_saas_and_passkey_route",
+    "evaluate_tls_ari_schedule",
+    "run_crn500_drift_guard_ablation",
+    "tls_saas_passkey_aws_zero_cash_gate_bps",
     "CF_HALF_BUDGET_MIB",
     "CF_HARD_STOP_MIB",
     "CF_LOCK80_BUDGET_MIB",
