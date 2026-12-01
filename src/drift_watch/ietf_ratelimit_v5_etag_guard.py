@@ -18,7 +18,15 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
-from enum import StrEnum
+# agy 2026-12-01: Python 3.10 compatibility fallback for StrEnum (added in 3.11)
+try:
+    from enum import StrEnum
+except ImportError:
+    from enum import Enum
+
+    class StrEnum(str, Enum):
+        def __str__(self) -> str:
+            return str(self.value)
 import json
 import re
 from typing import Final, Mapping, Sequence
