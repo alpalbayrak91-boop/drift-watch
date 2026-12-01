@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
 # Drift-Watch v4.0.0 Cloudflare Workers Configuration
-# Zero secrets tracked; Dec 1 Observability Split-Billing Shield & Zero-Neuron AI Cliff Guard enabled.
+# Zero secrets tracked; Dec 1, 2026 Observability persist=false + 32 GiB Lock-80 Shield & Zero-Neuron AI Cliff Guard enabled.
 
 name = "drift-watch-v4"
 main = "worker/cf_drift_watch_v4.ts"
@@ -23,9 +23,13 @@ head_sampling_rate = 0.10
 enabled = true
 head_sampling_rate = 0.10
 invocation_logs = false
+persist = false
+destinations = ["otel-logs-sink"]
 
 [observability.traces]
 enabled = false
+head_sampling_rate = 0.0
+persist = false
 
 [vars]
 MAX_TARGETS_PER_TICK = "4"
@@ -36,4 +40,6 @@ PH_LAMBDA_THRESH_BPS = "5200"
 CORROBORATION_WINDOW = "4"
 FETCH_TIMEOUT_MS = "8000"
 TELEMETRY_RETENTION_HOURS = "168"
+OBSERVABILITY_MONTHLY_BUDGET_MIB = "32768"
+OBSERVABILITY_LOCK80_MIB = "26214"
 WORKERS_AI_MODE = "DETERMINISTIC_REGEX_ONLY"
