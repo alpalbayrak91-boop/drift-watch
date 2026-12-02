@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Alp Albayrak
 // SPDX-License-Identifier: MIT
-// Drift-Watch v4.0.0 Cloudflare Workers TypeScript Edge Runtime
+// Drift-Watch v4.1.0 Cloudflare Workers TypeScript Edge Runtime
 // Zero external dependencies; WebCrypto SHA-256 + D1 SQLite 0-SCAN + RFC 8785 JCS + RFC 6962 Merkle Frontier.
 
 export interface D1PreparedStatement {
@@ -42,7 +42,7 @@ export interface PageHinkleyStepResult {
   count: number;
 }
 
-export const VERSION = "4.0.0";
+export const VERSION = "4.1.0";
 export const WEYL_DEFAULT_MODULUS = 288;
 export const WEYL_DEFAULT_STEP = 167;
 export const WEYL_DEFAULT_INVERSE = 119;

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Comprehensive unit and integration tests for Drift-Watch v4.0.0."""
+"""Comprehensive unit and integration tests for Drift-Watch v4.1.0."""
 
 from __future__ import annotations
 
@@ -739,7 +739,7 @@ class CliEdgeMirrorAndDeployTests(unittest.TestCase):
         self.assertEqual(hdrs["x-frame-options"], "DENY")
         self.assertEqual(hdrs["x-content-type-options"], "nosniff")
         self.assertIn("sha256-", hdrs["content-security-policy"])
-        self.assertIn(b"Drift-Watch v4.0.0", body)
+        self.assertIn(b"Drift-Watch v4.1.0", body)
 
         status_j, hdrs_j, body_j = _invoke_wsgi(app, "GET", "/health")
         self.assertEqual(status_j, "200 OK")

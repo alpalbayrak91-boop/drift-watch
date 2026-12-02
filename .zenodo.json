@@ -1,8 +1,8 @@
 {
-  "title": "Drift-Watch v4.0.0: Sequential API, Policy, and Cloud Quota Drift Radar with Coprime Weyl Scheduling, Ville E-Processes, and RFC 6962 Transparency Receipts",
-  "version": "4.0.0",
+  "title": "Drift-Watch v4.1.0: Sequential API, Policy, and Cloud Quota Drift Radar with Coprime Weyl Scheduling, Ville E-Processes, RFC 6962 Transparency Receipts, and 141 Pure-Init Lean 4 Theorems",
+  "version": "4.1.0",
   "upload_type": "software",
-  "publication_date": "2026-11-27",
+  "publication_date": "2026-12-02",
   "license": "MIT",
   "access_right": "open",
   "creators": [
@@ -12,7 +12,7 @@
       "orcid": "0009-0008-9737-4477"
     }
   ],
-  "description": "Zero-dependency Python 3.10+ and Cloudflare Workers TypeScript sequential drift detection and cryptographic audit engine combining Lorden/Moustakides two-sided CUSUM, Page-Hinkley cumulative deviation, Ville non-negative supermartingale e-processes, coprime Weyl phase dispersion with RFC 9110 HTTP 304 conditional polling, V8-exact RFC 8785 JCS serialization, O(log N) RFC 6962 Merkle transparency receipts, and 33 machine-checked Lean 4 theorems.",
+  "description": "Zero-dependency Python 3.10+ and Cloudflare Workers TypeScript sequential drift detection and cryptographic audit engine combining Lorden/Moustakides two-sided CUSUM, Page-Hinkley cumulative deviation, Ville non-negative supermartingale e-processes, coprime Weyl phase dispersion with RFC 9110 HTTP 304 conditional polling, V8-exact RFC 8785 JCS serialization, O(log N) RFC 6962 Merkle transparency receipts, multi-cliff API sunset/surcharge guards, and 141 machine-checked Pure-Init Lean 4 theorems.",
   "keywords": [
     "sequential-analysis",
     "cusum",

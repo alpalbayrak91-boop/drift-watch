@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Drift-Watch v4.0.0 Zero-Dependency Scale-to-Zero Edge Mirror WSGI Server.
+"""Drift-Watch v4.1.0 Zero-Dependency Scale-to-Zero Edge Mirror WSGI Server.
 
 Initializes an in-memory SQLite database from migrations/0001_drift_watch_v4_d1.sql
 with 0-SCAN covering and partial indexes and serves /, /health, /healthz, /telemetry/24h
@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer
 
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 COST_USD = "0.0000 USD"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA_PATH = REPO_ROOT / "migrations" / "0001_drift_watch_v4_d1.sql"
@@ -225,9 +225,9 @@ class DriftWatchMirrorStore:
 def _render_html_overview(health: Mapping[str, Any]) -> bytes:
     doc = (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<title>Drift-Watch v4.0.0</title>"
+        "<title>Drift-Watch v4.1.0</title>"
         f"<style>{_BASE_CSS}</style></head><body>"
-        "<header><h1>Drift-Watch v4.0.0</h1>"
+        "<header><h1>Drift-Watch v4.1.0</h1>"
         "<div class=\"sub\">Sequential CUSUM + Ville E-Process + Weyl HTTP 304 + RFC 6962 Transparency | 0.0000 USD</div>"
         "</header><div class=\"grid\">"
         f"<div class=\"card\"><div class=\"muted\">Active Targets</div><div class=\"kpi\">{int(health['active_targets'])}</div></div>"
@@ -301,7 +301,7 @@ class _ThreadedWSGIServer(ThreadingMixIn, WSGIServer):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Drift-Watch v4.0.0 Scale-to-Zero Edge Mirror")
+    parser = argparse.ArgumentParser(description="Drift-Watch v4.1.0 Scale-to-Zero Edge Mirror")
     parser.add_argument("--serve", action="store_true", help="Start WSGI HTTP server")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
     args = parser.parse_args()

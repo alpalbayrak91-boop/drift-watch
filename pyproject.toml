@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drift-watch"
-version = "4.0.0"
+version = "4.1.0"
 description = "Sequential API, MCP, Policy, and Cloud Quota Drift Radar with Coprime Weyl HTTP 304 Scheduling, Ville E-Processes, and RFC 6962 Transparency Receipts"
 readme = "README.md"
 license = { text = "MIT" }

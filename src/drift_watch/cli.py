@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Command-line interface and OASIS SARIF v2.1.0 emitter for Drift-Watch v4.0.0."""
+"""Command-line interface and OASIS SARIF v2.1.0 emitter for Drift-Watch v4.1.0."""
 
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ def build_sarif_v210_report(alerts: Sequence[Mapping[str, Any]]) -> Dict[str, An
                 "tool": {
                     "driver": {
                         "name": "Drift-Watch",
-                        "semanticVersion": "4.0.0",
+                        "semanticVersion": "4.1.0",
                         "informationUri": "https://github.com/alpalbayrak91-boop/drift-watch",
                         "rules": rules_list,
                     }
@@ -173,7 +173,7 @@ def scan_trace_document(doc: Mapping[str, Any]) -> Dict[str, Any]:
 
     sarif = build_sarif_v210_report(alerts)
     return {
-        "version": "4.0.0",
+        "version": "4.1.0",
         "endpoints_scanned": len(endpoints),
         "alerts_count": len(alerts),
         "merkle_tree_size": acc.size,
@@ -279,7 +279,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="drift-watch",
-        description="Drift-Watch v4.0.0: Sequential API/Quota Drift Radar & RFC 6962 Transparency Verifier",
+        description="Drift-Watch v4.1.0: Sequential API/Quota Drift Radar & RFC 6962 Transparency Verifier",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
