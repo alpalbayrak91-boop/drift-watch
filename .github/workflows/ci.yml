@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install elan and verify 33 Lean 4 formal soundness theorems with trust=0
+      - name: Install elan and verify 141 Lean 4 formal soundness theorems with trust=0
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:stable
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
@@ -68,3 +68,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchIetfRateLimitV5EtagSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchVoiceEscrowSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchDec2026SunsetGuardSoundness.lean
