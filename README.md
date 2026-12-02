@@ -1,14 +1,14 @@
-# Drift-Watch v4.0.0 — Sequential API, MCP, Policy, and Cloud Quota Drift Radar
+# Drift-Watch v4.1.0 — Sequential API, MCP, Policy, and Cloud Quota Drift Radar
 
-**Zero-Dependency Python 3.10+ & Cloudflare Workers TypeScript · 33 Machine-Checked Pure-Init Lean 4 Theorems (`--trust=0`, `0 sorryAx`) · RFC 6962 + RFC 8785 Merkle Transparency · `0.0000 USD` Runtime Cost**
+**Zero-Dependency Python 3.10+ & Cloudflare Workers TypeScript · 141 Machine-Checked Pure-Init Lean 4 Theorems (`--trust=0`, `0 sorryAx`) · RFC 6962 + RFC 8785 Merkle Transparency · `0.0000 USD` Runtime Cost**
 
-`Drift-Watch` (`v4.0.0`) is a dual-runtime sequential change-point detection, contractual schema/policy auditing, and cryptographic transparency engine designed for **continuous monitoring of developer APIs, Model Context Protocol (MCP) specifications, cloud free-tier quotas, and open-source grant endpoints**.
+`Drift-Watch` (`v4.1.0`) is a dual-runtime sequential change-point detection, contractual schema/policy auditing, and cryptographic transparency engine designed for **continuous monitoring of developer APIs, Model Context Protocol (MCP) specifications, cloud free-tier quotas, and public ecosystem endpoints**.
 
 Built without third-party runtime dependencies across **Python 3.10+** (`src/drift_watch/`) and **Cloudflare Workers TypeScript + D1 SQLite** (`worker/cf_drift_watch_v4.ts`), `Drift-Watch` replaces brittle single-tick threshold checks and high-false-positive rolling z-scores with a corroborated sequential statistics pipeline, coprime Weyl phase dispersion, conditional `HTTP 304` egress reduction, and offline-verifiable Certificate Transparency receipts.
 
 ---
 
-## Why Drift-Watch v4.0.0 Exists (Grant & Infrastructure Alignment)
+## Why Drift-Watch v4.1.0 Exists (Protocol & Infrastructure Guarantees)
 
 Modern open-source ecosystems, autonomous agent runtimes, and public-interest developer tools depend silently on external HTTP/JSON contracts: rate-limit headers, free-tier quotas, JSON schemas, and deprecation schedules. Conventional monitors fail in three systematic ways:
 
@@ -16,10 +16,10 @@ Modern open-source ecosystems, autonomous agent runtimes, and public-interest de
 2. **Thundering-Herd Polling & Cloud Split-Billing Cliffs:** Naive cron pollers synchronize requests at `:00` boundaries, exhaust D1 row-read quotas via full-table scans, or incur unexpected overage charges from unbundled Workers AI neuron usage and high-cardinality invocation logs/traces.
 3. **Unverifiable Alert Provenance:** Ad-hoc webhook logs cannot prove *when* a breaking API mutation or quota cut was observed, or whether historical logs were silently truncated or altered.
 
-`Drift-Watch v4.0.0` addresses all three gaps with **zero external runtime dependencies** and **`0.0000 USD` out-of-pocket cost**, aligned with:
-- **Cloudflare Project Alexandria:** Edge-native Cloudflare Workers + D1 `0-SCAN` index architecture (`migrations/0001_drift_watch_v4_d1.sql`), Dec 1 Observability Split-Billing Shield (`wrangler.toml`), and deterministic `WORKERS_AI_MODE = "DETERMINISTIC_REGEX_ONLY"` zero-neuron enforcement.
-- **Mozilla Fellowships Track II (Open Infrastructure & Digital Public Goods):** Transparent, offline-verifiable **RFC 6962** Merkle audit receipts and **RFC 8785** JCS canonicalization protecting public-interest APIs, research endpoints, and developer commons.
-- **Agentic AI Foundation (AAIF) & OASIS SARIF v2.1.0:** Machine-actionable MCP/API contract drift rules (`DW-DRIFT-001..005`), bit-exact Python/WebCrypto parity, and machine-checked Lean 4 soundness proofs.
+`Drift-Watch v4.1.0` addresses all three gaps with **zero external runtime dependencies** and **`0.0000 USD` runtime cost**:
+- **Edge-Native Zero-Scan SQLite (`D1`):** Disjoint partial/covering index seeks (`migrations/0001_drift_watch_v4_d1.sql`), observability head-sampling shield (`wrangler.toml`), and deterministic `WORKERS_AI_MODE = "DETERMINISTIC_REGEX_ONLY"` zero-neuron enforcement.
+- **Cryptographic Transparency (`RFC 6962` + `RFC 8785`):** Offline-verifiable Merkle inclusion/consistency receipts and V8-exact JCS canonicalization across HTTP/JSON APIs and MCP endpoints.
+- **Multi-Cliff Sunset & Surcharge Guards (`v4.1.0`):** Deterministic preflight guards for API sunset cliffs (`HTTP 410`), hidden credit/chunk multipliers, RFC 9773 ACME ARI schedules, IETF RateLimit v5 headers, and cliff-aware Whittle quota reserves backed by `141` Pure-Init Lean 4 theorems.
 
 ---
 
@@ -48,11 +48,11 @@ Exact measured metrics from `bench/driftbench_50/results.json` and `bench/driftb
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Static Single-Tick (`\|x\| >= 2200` bps or `429`/`503`) | 25 | 10 | 15 | 0 | 1.0000 (`0.8668..1.0000`) | 0.4000 (`0.2340..0.5926`) | 0.8333 | 1.44 | 0.87 | 1.60 |
 | Rolling Z-Score (`W = 24`, `\|z\| >= 3.0`) | 25 | 24 | 1 | 0 | 1.0000 (`0.8668..1.0000`) | 0.9600 (`0.8046..0.9929`) | 0.6757 | 1.00 | 6.74 | 10.19 |
-| **Drift-Watch v4.0.0** | **25** | **0** | **25** | **0** | **1.0000** (`0.8668..1.0000`) | **0.0000** (`0.0000..0.1332`) | **1.0000** | **3.04** | **17.94** | **89.67** |
+| **Drift-Watch v4.1.0** | **25** | **0** | **25** | **0** | **1.0000** (`0.8668..1.0000`) | **0.0000** (`0.0000..0.1332`) | **1.0000** | **3.04** | **17.94** | **89.67** |
 
 ### Operational, Bandwidth, & Cryptographic Measurements (`DriftBench-50`)
 
-- **Pre-Onset False Alarms:** `0` (`Drift-Watch v4.0.0`) vs `14` (`Rolling Z-Score`).
+- **Pre-Onset False Alarms:** `0` (`Drift-Watch v4.1.0`) vs `14` (`Rolling Z-Score`).
 - **RFC 9110 Conditional `HTTP 304` Egress Reduction:** **`78.15%`** (`78.1454%` exact; `16,522,080` actual wire bytes vs `75,600,000` unconditional baseline bytes; `14,696` `HTTP 304` hits across `18,000` polls).
 - **Coprime Weyl Phase Dispersion (`gcd(167, 288) = 1`, inverse `119`):** `50/50` unique phase slots (`0` collisions, `2..3` endpoints per UTC hour, circular inter-endpoint gap `25..35` minutes).
 - **RFC 6962 Transparency Receipts:** **`847/847`** inclusion and consistency proofs verified offline against root `64523fb5a8f64d47aff0fe9994f387766d75cc608b0777c535b6634caae46118`.
@@ -113,11 +113,29 @@ Both formal modules compile standalone against Lean 4 `Init` only (zero Mathlib 
 | `S14` | `S14_drift_gate_fail_closed_and_bounded` | Release gate fails closed (`-26000`) when quorum or clause-scoping fails, and is bounded in `[4000, 9200]`. |
 | `S15` | `S15_drift_gate_discrete_supermodularity` | Discrete mixed second differences equal `+2`, proving supermodularity across F1, AUROC, and throughput. |
 
-Verify both Lean 4 modules directly:
+
+### Part 3..8: v4.1.0 Protocol, Sunset, Surcharge & Whittle Guard Modules (`108` Additional Theorems)
+
+| Module | Lean 4 Soundness File (`--trust=0`) | Theorems | Verified Property |
+| :--- | :--- | :---: | :--- |
+| `calendar_window_guard.py` | `formal/DriftWatchCalendarWindowSoundness.lean` | `12` (`C01..C12`) | Exact integer Gregorian civil-day bijection (`2026..2099`), `2100-02-29` non-leap defense, and symmetric Lock-80 cooldown ledger. |
+| `ietf_ratelimit_v5_etag_guard.py` | `formal/DriftWatchIetfRateLimitV5EtagSoundness.lean` | `16` (`thm01..thm16`) | RFC 9651 Structured Field RateLimit v5 parser, `0x1F` partition framing, `Retry-After` dominance, and RFC 9110 `Age > 0` stale-`304` guard. |
+| `sadw_obs_quota_guard.py` | `formal/DriftWatchSadwObsQuotaSoundness.lean` | `20` (`thm01..thm20`) | Epoch-fenced CAS zombie-slot reclamation, `133h/week` off-peak Whittle bonus, Beta-Bernoulli `429` hazard, and `32 GiB` observability step-down. |
+| `voice_escrow_guard.py` | `formal/DriftWatchVoiceEscrowSoundness.lean` | `15` | Exact ceiling `16 kHz` PCM16 micro-USD (`uCR`) chunk billing, ES6 half-up VAD rounding, and 2-leaf `TLBV-*` receipt verification. |
+| `tls_saas_passkey_aws_guard.py` | `formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean` | `33` | CA/B SC-081v3 + RFC 9773 ACME ARI schedule, cloud free-plan `0.0000 USD` overage shield, pending-hostname reaper, and CRN-500 ablation. |
+| `dec2026_sunset_surcharge_guard.py` | `formal/DriftWatchDec2026SunsetGuardSoundness.lean` | `12` (`D01..D12`) | Dec 2026 / Jan 2027 `HTTP 410` API sunset partitions, `5x` JSON & `1000`-char ceiling chunk multipliers, `6,000/mo` dual-SERP conservation, and cliff-aware Whittle reserve decay eliminating final-window spoilage. |
+
+Verify all 8 Lean 4 modules (`141` theorems) directly:
 
 ```bash
 lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
 lean --trust=0 -DwarningAsError=true formal/DriftWatchStreamSoundness.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchCalendarWindowSoundness.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchIetfRateLimitV5EtagSoundness.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchSadwObsQuotaSoundness.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchVoiceEscrowSoundness.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchDec2026SunsetGuardSoundness.lean
 ```
 
 ---
@@ -191,7 +209,7 @@ python3 scripts/deploy_cloudflare.py --db-uuid <YOUR_D1_DATABASE_UUID>
 | **WheelCap** (`v2.0.0`) | Differential source-to-wheel capability gate, constant-folding reflection audit, PEP 770 / CycloneDX 1.6 / SLSA v1.0 | [github.com/alpalbayrak91-boop/wheelcap](https://github.com/alpalbayrak91-boop/wheelcap) |
 | **Temporal-GABA-Memory** (`v1.0.0`) | Bi-temporal belief revision, cellular-sheaf consistency, negative-knowledge tracking, and Vendi diversity scoring | [github.com/alpalbayrak91-boop/temporal-gaba-memory](https://github.com/alpalbayrak91-boop/temporal-gaba-memory) |
 | **LeakSpec** (`v2.7.0`) | 5-layer causal, Kramers–Kronig spectral, SimHash64/MinHash-LSH contamination, and SARIF v2.1.0 leakage auditor | [github.com/alpalbayrak91-boop/leakspec-cli](https://github.com/alpalbayrak91-boop/leakspec-cli) |
-| **Drift-Watch** (`v4.0.0`) | Sequential API, MCP, policy, and cloud quota drift radar with coprime Weyl HTTP 304 & RFC 6962 receipts | [github.com/alpalbayrak91-boop/drift-watch](https://github.com/alpalbayrak91-boop/drift-watch) |
+| **Drift-Watch** (`v4.1.0`) | Sequential API, MCP, policy, and cloud quota drift radar with coprime Weyl HTTP 304 & RFC 6962 receipts | [github.com/alpalbayrak91-boop/drift-watch](https://github.com/alpalbayrak91-boop/drift-watch) |
 
 ---
 

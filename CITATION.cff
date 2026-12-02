@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "Drift-Watch v4.0.0: Sequential API, Policy, and Cloud Quota Drift Radar with Ville E-Processes and RFC 6962 Merkle Transparency"
+title: "Drift-Watch v4.1.0: Sequential API, MCP, Policy, and Cloud Quota Drift Radar with Ville E-Processes, RFC 6962 Merkle Transparency, and 141 Pure-Init Lean 4 Theorems"
 message: "If you use this software in research or engineering systems, please cite it using the metadata below."
 type: software
 authors:
@@ -7,8 +7,8 @@ authors:
     given-names: Alp
     affiliation: "Independent researcher, Istanbul, Türkiye"
     orcid: "https://orcid.org/0009-0008-9737-4477"
-version: "4.0.0"
-date-released: "2026-11-27"
+version: "4.1.0"
+date-released: "2026-12-02"
 license: MIT
 repository-code: "https://github.com/alpalbayrak91-boop/drift-watch"
 keywords:
@@ -17,7 +17,9 @@ keywords:
   - page-hinkley
   - ville-supermartingale
   - weyl-equidistribution
+  - ietf-ratelimit-headers
   - rfc6962-merkle-tree
   - rfc8785-jcs
+  - rfc9773-acme-ari
   - cloudflare-workers
   - lean4

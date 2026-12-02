@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Drift-Watch v4.0.0: Sequential API/Policy/Quota Drift Radar & RFC 6962 Transparency Engine."""
+"""Drift-Watch v4.1.0: Sequential API/Policy/Quota Drift Radar & RFC 6962 Transparency Engine."""
 
 from __future__ import annotations
 
@@ -106,9 +106,39 @@ from .tls_saas_passkey_aws_guard import (
     tls_saas_passkey_aws_zero_cash_gate_bps,
 )
 
-__version__ = "4.0.0"
+
+from .dec2026_sunset_surcharge_guard import (
+    FIRECRAWL_EXTRACT_SUNSET_EPOCH_UTC,
+    GOOGLE_CSE_SUNSET_EPOCH_UTC,
+    NAGER_V3_EOL_EPOCH_UTC,
+    PERSPECTIVE_SUNSET_EPOCH_UTC,
+    FirecrawlSunsetReport,
+    ModerationHolidaySunsetReport,
+    SerpSunsetReport,
+    compute_cliff_aware_whittle_reserve,
+    dec2026_sunset_surcharge_zero_cash_gate_bps,
+    evaluate_firecrawl_scrape_whittle_route,
+    evaluate_moderation_and_holiday_sunset_route,
+    evaluate_serp_cse_sunset_route,
+    run_crn500_dec2026_sunset_ablation,
+)
+
+__version__ = "4.1.0"
 
 __all__ = [
+    "FIRECRAWL_EXTRACT_SUNSET_EPOCH_UTC",
+    "GOOGLE_CSE_SUNSET_EPOCH_UTC",
+    "NAGER_V3_EOL_EPOCH_UTC",
+    "PERSPECTIVE_SUNSET_EPOCH_UTC",
+    "FirecrawlSunsetReport",
+    "ModerationHolidaySunsetReport",
+    "SerpSunsetReport",
+    "compute_cliff_aware_whittle_reserve",
+    "dec2026_sunset_surcharge_zero_cash_gate_bps",
+    "evaluate_firecrawl_scrape_whittle_route",
+    "evaluate_moderation_and_holiday_sunset_route",
+    "evaluate_serp_cse_sunset_route",
+    "run_crn500_dec2026_sunset_ablation",
     "AWS_EXPLORE_6_TASKS",
     "AwsFreePlanShieldReport",
     "CfSaasPasskeyCtiReport",
