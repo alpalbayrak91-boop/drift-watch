@@ -489,6 +489,102 @@ class TestSadwObsQuotaGuard(unittest.TestCase):
         self.assertGreater(v1["mean_wasted_402_calls"], 90.0)
         self.assertGreater(v2["mean_flash_recoveries"], 50.0)
 
+    def test_26_cx5_pre_lockout_completion_does_not_hijack_active_half_open_probe(self) -> None:
+        a_primary = m.SadwProviderArm(
+            'deepseek-flash', max_slots=8, zombie_ttl_ms=60000,
+            base_value_bps=6200, cooldown_ms=20000, probe_lease_ttl_ms=15000,
+        )
+        a_backup = m.SadwProviderArm(
+            'backup-ocr', max_slots=8, zombie_ttl_ms=60000,
+            base_value_bps=4200, offpeak_eligible=False,
+        )
+        router = m.SadwZombieOffPeakRouter([a_primary, a_backup])
+        for _ in range(3):
+            a_primary.observe_outcome(True, 429, now_ms=1000)
+        chosen, _ = router.select_arm(21000, 2, 1200, 8000, 1)
+        self.assertEqual(chosen, 'deepseek-flash')
+        self.assertTrue(a_primary.probe_in_flight)
+        ep = a_primary.probe_epoch
+        assert ep is not None
+
+        self.assertEqual(
+            a_primary.observe_outcome(True, 200, now_ms=21100, probe_epoch=None),
+            'PRE_PROBE_COMPLETION_ISOLATED',
+        )
+        self.assertEqual(
+            a_primary.observe_outcome(True, 429, now_ms=21150, probe_epoch=None),
+            'PRE_PROBE_COMPLETION_ISOLATED',
+        )
+        self.assertEqual(a_primary.pre_probe_isolated_completions, 2)
+        self.assertTrue(a_primary.probe_in_flight)
+        self.assertEqual(a_primary.probe_epoch, ep)
+        self.assertGreaterEqual(a_primary.http429_streak, 3)
+
+        c_blocked, sc_blocked = router.select_arm(21200, 2, 1200, 8000, 1)
+        self.assertEqual(c_blocked, 'backup-ocr')
+        self.assertEqual(sc_blocked['deepseek-flash'], -27500)
+
+        self.assertEqual(
+            a_primary.observe_outcome(True, 200, now_ms=21400, probe_epoch=ep),
+            'OK',
+        )
+        self.assertFalse(a_primary.probe_in_flight)
+        self.assertEqual(a_primary.http429_streak, 0)
+
+        for _ in range(3):
+            a_primary.observe_outcome(True, 429, now_ms=30000)
+        chosen2, _ = router.select_arm(50000, 2, 1200, 8000, 1)
+        self.assertEqual(chosen2, 'deepseek-flash')
+        ep2 = a_primary.probe_epoch
+        self.assertEqual(
+            a_primary.observe_outcome(True, 432, now_ms=50100, probe_epoch=None),
+            'PAYMENT_REQUIRED_402',
+        )
+        self.assertTrue(a_primary.credit_exhausted)
+        self.assertFalse(a_primary.probe_in_flight)
+        self.assertEqual(a_primary.whittle_index_bps(True, 8000, 1, now_ms=50200), -30000)
+        self.assertEqual(
+            a_primary.observe_outcome(True, 200, now_ms=50300, probe_epoch=ep2),
+            'STALE_PROBE_EPOCH',
+        )
+
+    def test_27_cx6_tavily_http_432_433_quarantine_and_434_flex_rate_limit(self) -> None:
+        self.assertEqual(m.classify_upstream_http_outcome(432), 'PAYMENT_REQUIRED_402')
+        self.assertEqual(m.classify_upstream_http_outcome(433), 'PAYMENT_REQUIRED_402')
+        self.assertEqual(
+            m.classify_upstream_http_outcome(200, {'error': {'code': 'usage_limit_exceeded'}}),
+            'PAYMENT_REQUIRED_402',
+        )
+        self.assertEqual(m.classify_upstream_http_outcome(434), 'RATE_LIMIT_429')
+
+        tavily_free = m.SadwProviderArm(
+            'tavily-search-free', max_slots=4, zombie_ttl_ms=60000,
+            base_value_bps=6400, offpeak_eligible=False, cooldown_ms=30000,
+        )
+        self.assertEqual(tavily_free.observe_outcome(True, 432, now_ms=1000), 'PAYMENT_REQUIRED_402')
+        self.assertTrue(tavily_free.credit_exhausted)
+        self.assertEqual(tavily_free.whittle_index_bps(False, 8000, 1, now_ms=2000), -30000)
+
+        tavily_flex = m.SadwProviderArm(
+            'tavily-search-flex', max_slots=4, zombie_ttl_ms=60000,
+            base_value_bps=6400, offpeak_eligible=False, cooldown_ms=30000,
+        )
+        for step_t in (100, 200, 300):
+            self.assertEqual(tavily_flex.observe_outcome(True, 434, now_ms=step_t), 'RATE_LIMIT_429')
+        self.assertEqual(tavily_flex.whittle_index_bps(False, 8000, 1, now_ms=500), -27000)
+
+    def test_28_ci_workflow_wires_all_formal_lean_files_and_zero_ascii36(self) -> None:
+        repo_root = pathlib.Path(__file__).resolve().parent.parent
+        ci_file = repo_root / '.github' / 'workflows' / 'ci.yml'
+        formal_dir = repo_root / 'formal'
+        if ci_file.is_file() and formal_dir.is_dir():
+            ci_text = ci_file.read_text(encoding='utf-8')
+            self.assertNotIn(chr(36), ci_text)
+            for lean_path in sorted(formal_dir.glob('*.lean')):
+                rel_ref = 'formal/' + lean_path.name
+                self.assertIn(rel_ref, ci_text)
+                self.assertNotIn(chr(36), lean_path.read_text(encoding='utf-8'))
+
 
 if __name__ == "__main__":
     unittest.main()
