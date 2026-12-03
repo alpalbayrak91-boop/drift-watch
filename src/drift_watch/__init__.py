@@ -76,7 +76,6 @@ from .weyl_scheduler import (
     weyl_minute_offset,
     weyl_slot,
 )
-
 from .sadw_obs_quota_guard import (
     CF_HALF_BUDGET_MIB,
     CF_HARD_STOP_MIB,
@@ -97,7 +96,6 @@ from .sadw_obs_quota_guard import (
     sadw_obs_zero_cash_bin_gate_bps,
     sadw_obs_zero_cash_gate_bps,
 )
-
 from .tls_saas_passkey_aws_guard import (
     AWS_EXPLORE_6_TASKS,
     AwsFreePlanShieldReport,
@@ -109,7 +107,6 @@ from .tls_saas_passkey_aws_guard import (
     run_crn500_drift_guard_ablation,
     tls_saas_passkey_aws_zero_cash_gate_bps,
 )
-
 from .dec2026_sunset_surcharge_guard import (
     FIRECRAWL_EXTRACT_SUNSET_EPOCH_UTC,
     GOOGLE_CSE_SUNSET_EPOCH_UTC,
@@ -125,7 +122,6 @@ from .dec2026_sunset_surcharge_guard import (
     evaluate_serp_cse_sunset_route,
     run_crn500_dec2026_sunset_ablation,
 )
-
 from .cache_cliff_spendguard import (
     FILE_OCR_FLAT_MICRO_USD_PER_PAGE,
     SERVER_SIDE_SEARCH_REQUEST_FEE_MICRO_USD,
@@ -141,7 +137,6 @@ from .cache_cliff_spendguard import (
     is_weekday_peak_utc,
     run_cache_cliff_concurrency_crn_ablation,
 )
-
 from .firecrawl_v2_serp_wa_guard import (
     BRIGHTDATA_BROWSER_CREDITS_PER_MB,
     BRIGHTDATA_SHARED_FREE_CREDITS,
@@ -162,10 +157,148 @@ from .firecrawl_v2_serp_wa_guard import (
     select_repaired_serp_provider,
     validate_firecrawl_v2_payload,
 )
+from .quota_reset_and_index_cliff_guard import (
+    FIRECRAWL_AGENT_DEFAULT_PAID_CAP,
+    FIRECRAWL_FREE_INDEX_ENDPOINTS,
+    FIRECRAWL_GOV_RPM,
+    FIRECRAWL_INDEX_DAILY_LIMIT,
+    FIRECRAWL_INDEX_LOCK80_DAILY,
+    FIRECRAWL_RESEARCH_RPM,
+    FirecrawlAgentSettlement,
+    FirecrawlIndexOrScrapeDecision,
+    ParsedQuotaReset,
+    WorkerCounterState,
+    compute_firecrawl_scrape_page_credits,
+    evaluate_firecrawl_research_index_vs_scrape,
+    parse_quota_reset_epoch_s,
+    reconcile_firecrawl_v2_agent_settlement,
+    run_quota_reset_and_index_cliff_crn,
+    step_quota_vs_infra_state,
+)
+from .bigquery_dryrun_byte_guard import (
+    BQ_DEFAULT_QUERY_CAP_BYTES,
+    BQ_FREE_TIER_BYTES,
+    BQ_LOCK80_BYTES,
+    BQ_MIN_QUERY_BILLED_BYTES,
+    BQ_PRICE_PER_TIB_MICRO_USD,
+    BigQueryDryRunSpec,
+    BigQueryGuardDecision,
+    bq_overage_micro_usd,
+    detect_heavy_blob_sql,
+    effective_billed_bytes,
+    evaluate_bigquery_dryrun,
+    replay_31_query_patent_scan_trace,
+)
+from .quota_reset_and_payload_cliff_guard import (
+    EndpointQuotaCapabilitySpec,
+    evaluate_quota_vs_infra_transition,
+    parse_quota_reset_text_to_utc,
+    rank_zero_overage_capability_routes,
+)
+from .dbif_whittle_gpu_zdr_guard import (
+    CEREBRAS_FREE_RETIRED_EPOCH_UTC,
+    GITHUB_MODELS_RETIRED_EPOCH_UTC,
+    MODAL_H100_RATE_MICRO_USD_PER_SEC,
+    MODAL_L4_RATE_MICRO_USD_PER_SEC,
+    MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC,
+    DualBucketEscrowLedger,
+    compute_causal_gpu_worst_case_micro_usd,
+    compute_coupled_gpu_batch_micro_usd,
+    compute_dynamic_voucher_reserve_micro_usd,
+    dbif_whittle_gpu_zdr_gate_bps,
+    evaluate_zdr_fail_closed_endpoint,
+    run_crn_dbif_whittle_ablation,
+    verify_dbif_counterexamples,
+)
+from .github_nat_ratelimit_304_guard import (
+    GITHUB_AUTH_CORE_LIMIT_PER_HR,
+    GITHUB_AUTH_CORE_LOCK80_PER_HR,
+    GITHUB_CODE_SEARCH_AUTH_LIMIT_PER_MIN,
+    GITHUB_GRAPHQL_LIMIT_PER_HR,
+    GITHUB_SECONDARY_MAX_CONCURRENT,
+    GITHUB_SECONDARY_MIN_WAIT_SEC,
+    GITHUB_SECONDARY_REST_POINTS_PER_MIN,
+    GITHUB_UNAUTH_CORE_LIMIT_PER_HR,
+    GITHUB_UNAUTH_CORE_LOCK80_PER_HR,
+    GitHubPreflightDecision,
+    classify_github_resource,
+    compute_github_403_429_wait_sec,
+    compute_graphql_coalesced_savings,
+    compute_primary_cost_on_status,
+    compute_rest_secondary_points,
+    compute_secondary_403_wait_sec,
+    evaluate_github_preflight,
+    lock80_allows,
+    run_crn500_github_nat_304_ablation,
+)
 
 __version__ = "4.1.0"
 
 __all__ = [
+    "FIRECRAWL_AGENT_DEFAULT_PAID_CAP",
+    "FIRECRAWL_FREE_INDEX_ENDPOINTS",
+    "FIRECRAWL_GOV_RPM",
+    "FIRECRAWL_INDEX_DAILY_LIMIT",
+    "FIRECRAWL_INDEX_LOCK80_DAILY",
+    "FIRECRAWL_RESEARCH_RPM",
+    "FirecrawlAgentSettlement",
+    "FirecrawlIndexOrScrapeDecision",
+    "ParsedQuotaReset",
+    "WorkerCounterState",
+    "compute_firecrawl_scrape_page_credits",
+    "evaluate_firecrawl_research_index_vs_scrape",
+    "parse_quota_reset_epoch_s",
+    "reconcile_firecrawl_v2_agent_settlement",
+    "run_quota_reset_and_index_cliff_crn",
+    "step_quota_vs_infra_state",
+    "GITHUB_AUTH_CORE_LIMIT_PER_HR",
+    "GITHUB_AUTH_CORE_LOCK80_PER_HR",
+    "GITHUB_CODE_SEARCH_AUTH_LIMIT_PER_MIN",
+    "GITHUB_GRAPHQL_LIMIT_PER_HR",
+    "GITHUB_SECONDARY_MAX_CONCURRENT",
+    "GITHUB_SECONDARY_MIN_WAIT_SEC",
+    "GITHUB_SECONDARY_REST_POINTS_PER_MIN",
+    "GITHUB_UNAUTH_CORE_LIMIT_PER_HR",
+    "GITHUB_UNAUTH_CORE_LOCK80_PER_HR",
+    "GitHubPreflightDecision",
+    "classify_github_resource",
+    "compute_github_403_429_wait_sec",
+    "compute_graphql_coalesced_savings",
+    "compute_primary_cost_on_status",
+    "compute_rest_secondary_points",
+    "compute_secondary_403_wait_sec",
+    "evaluate_github_preflight",
+    "lock80_allows",
+    "run_crn500_github_nat_304_ablation",
+    "BQ_DEFAULT_QUERY_CAP_BYTES",
+    "BQ_FREE_TIER_BYTES",
+    "BQ_LOCK80_BYTES",
+    "BQ_MIN_QUERY_BILLED_BYTES",
+    "BQ_PRICE_PER_TIB_MICRO_USD",
+    "BigQueryDryRunSpec",
+    "BigQueryGuardDecision",
+    "bq_overage_micro_usd",
+    "detect_heavy_blob_sql",
+    "effective_billed_bytes",
+    "evaluate_bigquery_dryrun",
+    "replay_31_query_patent_scan_trace",
+    "CEREBRAS_FREE_RETIRED_EPOCH_UTC",
+    "GITHUB_MODELS_RETIRED_EPOCH_UTC",
+    "MODAL_H100_RATE_MICRO_USD_PER_SEC",
+    "MODAL_L4_RATE_MICRO_USD_PER_SEC",
+    "MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC",
+    "DualBucketEscrowLedger",
+    "compute_causal_gpu_worst_case_micro_usd",
+    "compute_coupled_gpu_batch_micro_usd",
+    "compute_dynamic_voucher_reserve_micro_usd",
+    "dbif_whittle_gpu_zdr_gate_bps",
+    "evaluate_zdr_fail_closed_endpoint",
+    "run_crn_dbif_whittle_ablation",
+    "verify_dbif_counterexamples",
+    "EndpointQuotaCapabilitySpec",
+    "evaluate_quota_vs_infra_transition",
+    "parse_quota_reset_text_to_utc",
+    "rank_zero_overage_capability_routes",
     "BRIGHTDATA_BROWSER_CREDITS_PER_MB",
     "BRIGHTDATA_SHARED_FREE_CREDITS",
     "BRIGHTDATA_SHARED_LOCK80_CREDITS",
@@ -304,79 +437,3 @@ __all__ = [
     "weyl_minute_offset",
     "weyl_slot",
 ]
-
-try:
-    from .dbif_whittle_gpu_zdr_guard import (
-        CEREBRAS_FREE_RETIRED_EPOCH_UTC,
-        GITHUB_MODELS_RETIRED_EPOCH_UTC,
-        MODAL_H100_RATE_MICRO_USD_PER_SEC,
-        MODAL_L4_RATE_MICRO_USD_PER_SEC,
-        MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC,
-        DualBucketEscrowLedger,
-        compute_coupled_gpu_batch_micro_usd,
-        compute_dynamic_voucher_reserve_micro_usd,
-        dbif_whittle_gpu_zdr_gate_bps,
-        evaluate_zdr_fail_closed_endpoint,
-        run_crn_dbif_whittle_ablation,
-        verify_dbif_counterexamples,
-    )
-
-    __all__.extend(
-        [
-            "CEREBRAS_FREE_RETIRED_EPOCH_UTC",
-            "GITHUB_MODELS_RETIRED_EPOCH_UTC",
-            "MODAL_H100_RATE_MICRO_USD_PER_SEC",
-            "MODAL_L4_RATE_MICRO_USD_PER_SEC",
-            "MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC",
-            "DualBucketEscrowLedger",
-            "compute_coupled_gpu_batch_micro_usd",
-            "compute_dynamic_voucher_reserve_micro_usd",
-            "dbif_whittle_gpu_zdr_gate_bps",
-            "evaluate_zdr_fail_closed_endpoint",
-            "run_crn_dbif_whittle_ablation",
-            "verify_dbif_counterexamples",
-        ]
-    )
-except ImportError:
-    pass
-
-
-from .quota_reset_and_index_cliff_guard import (
-    FIRECRAWL_AGENT_DEFAULT_PAID_CAP,
-    FIRECRAWL_FREE_INDEX_ENDPOINTS,
-    FIRECRAWL_GOV_RPM,
-    FIRECRAWL_INDEX_DAILY_LIMIT,
-    FIRECRAWL_INDEX_LOCK80_DAILY,
-    FIRECRAWL_RESEARCH_RPM,
-    FirecrawlAgentSettlement,
-    FirecrawlIndexOrScrapeDecision,
-    ParsedQuotaReset,
-    WorkerCounterState,
-    compute_firecrawl_scrape_page_credits,
-    evaluate_firecrawl_research_index_vs_scrape,
-    parse_quota_reset_epoch_s,
-    reconcile_firecrawl_v2_agent_settlement,
-    run_quota_reset_and_index_cliff_crn,
-    step_quota_vs_infra_state,
-)
-
-__all__.extend(
-    [
-        "FIRECRAWL_AGENT_DEFAULT_PAID_CAP",
-        "FIRECRAWL_FREE_INDEX_ENDPOINTS",
-        "FIRECRAWL_GOV_RPM",
-        "FIRECRAWL_INDEX_DAILY_LIMIT",
-        "FIRECRAWL_INDEX_LOCK80_DAILY",
-        "FIRECRAWL_RESEARCH_RPM",
-        "FirecrawlAgentSettlement",
-        "FirecrawlIndexOrScrapeDecision",
-        "ParsedQuotaReset",
-        "WorkerCounterState",
-        "compute_firecrawl_scrape_page_credits",
-        "evaluate_firecrawl_research_index_vs_scrape",
-        "parse_quota_reset_epoch_s",
-        "reconcile_firecrawl_v2_agent_settlement",
-        "run_quota_reset_and_index_cliff_crn",
-        "step_quota_vs_infra_state",
-    ]
-)

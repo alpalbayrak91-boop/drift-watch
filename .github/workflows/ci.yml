@@ -58,18 +58,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install elan and verify 165 Lean 4 formal soundness theorems with trust=0
+      - name: Install elan and verify all Lean 4 formal soundness theorems with trust=0
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:stable
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchStreamSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchSadwObsQuotaSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCalendarWindowSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchIetfRateLimitV5EtagSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchVoiceEscrowSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchDec2026SunsetGuardSoundness.lean
-          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchSadwV2Soundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchBigQueryDryRunByteGuardSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCacheCliffSpendGuardSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCalendarWindowSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchDbifWhittleGpuZdrSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchDec2026SunsetGuardSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchFirecrawlV2SerpWaSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchGitHubNatRateLimit304Soundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchIetfRateLimitV5EtagSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchQuotaResetAndPayloadCliffSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchQuotaResetIndexCliffSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchSadwObsQuotaSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchSadwV2Soundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchStreamSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchVoiceEscrowSoundness.lean
