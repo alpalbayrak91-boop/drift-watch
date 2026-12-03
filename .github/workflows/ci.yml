@@ -77,3 +77,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchVoiceEscrowSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchVoyage4EscrowBreakerSoundness.lean
