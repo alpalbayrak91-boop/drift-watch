@@ -142,9 +142,48 @@ from .cache_cliff_spendguard import (
     run_cache_cliff_concurrency_crn_ablation,
 )
 
+from .firecrawl_v2_serp_wa_guard import (
+    BRIGHTDATA_BROWSER_CREDITS_PER_MB,
+    BRIGHTDATA_SHARED_FREE_CREDITS,
+    BRIGHTDATA_SHARED_LOCK80_CREDITS,
+    FIRECRAWL_V1_SUNSET_EPOCH_UTC,
+    REPAIRED_SERP_FALLBACK_CHAIN,
+    WHATSAPP_BUSINESS_AGENT_TOKEN_EPOCH_UTC,
+    WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC,
+    FirecrawlV2Decision,
+    SerpFallbackTierSpec,
+    WhatsAppOct2026Decision,
+    compute_brightdata_shared_pool_credits,
+    compute_dynamic_firecrawl_reserve,
+    evaluate_firecrawl_v2_call,
+    evaluate_whatsapp_oct2026_route,
+    firecrawl_v2_serp_wa_zero_cash_gate_bps,
+    run_crn500_firecrawl_serp_wa_ablation,
+    select_repaired_serp_provider,
+    validate_firecrawl_v2_payload,
+)
+
 __version__ = "4.1.0"
 
 __all__ = [
+    "BRIGHTDATA_BROWSER_CREDITS_PER_MB",
+    "BRIGHTDATA_SHARED_FREE_CREDITS",
+    "BRIGHTDATA_SHARED_LOCK80_CREDITS",
+    "FIRECRAWL_V1_SUNSET_EPOCH_UTC",
+    "REPAIRED_SERP_FALLBACK_CHAIN",
+    "WHATSAPP_BUSINESS_AGENT_TOKEN_EPOCH_UTC",
+    "WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC",
+    "FirecrawlV2Decision",
+    "SerpFallbackTierSpec",
+    "WhatsAppOct2026Decision",
+    "compute_brightdata_shared_pool_credits",
+    "compute_dynamic_firecrawl_reserve",
+    "evaluate_firecrawl_v2_call",
+    "evaluate_whatsapp_oct2026_route",
+    "firecrawl_v2_serp_wa_zero_cash_gate_bps",
+    "run_crn500_firecrawl_serp_wa_ablation",
+    "select_repaired_serp_provider",
+    "validate_firecrawl_v2_payload",
     "FILE_OCR_FLAT_MICRO_USD_PER_PAGE",
     "SERVER_SIDE_SEARCH_REQUEST_FEE_MICRO_USD",
     "STANDALONE_SEARCH_MICRO_USD_PER_REQ",
