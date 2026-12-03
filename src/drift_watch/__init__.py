@@ -76,7 +76,6 @@ from .weyl_scheduler import (
     weyl_minute_offset,
     weyl_slot,
 )
-
 from .sadw_obs_quota_guard import (
     CF_HALF_BUDGET_MIB,
     CF_HARD_STOP_MIB,
@@ -97,7 +96,6 @@ from .sadw_obs_quota_guard import (
     sadw_obs_zero_cash_bin_gate_bps,
     sadw_obs_zero_cash_gate_bps,
 )
-
 from .tls_saas_passkey_aws_guard import (
     AWS_EXPLORE_6_TASKS,
     AwsFreePlanShieldReport,
@@ -109,7 +107,6 @@ from .tls_saas_passkey_aws_guard import (
     run_crn500_drift_guard_ablation,
     tls_saas_passkey_aws_zero_cash_gate_bps,
 )
-
 from .dec2026_sunset_surcharge_guard import (
     FIRECRAWL_EXTRACT_SUNSET_EPOCH_UTC,
     GOOGLE_CSE_SUNSET_EPOCH_UTC,
@@ -125,7 +122,6 @@ from .dec2026_sunset_surcharge_guard import (
     evaluate_serp_cse_sunset_route,
     run_crn500_dec2026_sunset_ablation,
 )
-
 from .cache_cliff_spendguard import (
     FILE_OCR_FLAT_MICRO_USD_PER_PAGE,
     SERVER_SIDE_SEARCH_REQUEST_FEE_MICRO_USD,
@@ -141,10 +137,48 @@ from .cache_cliff_spendguard import (
     is_weekday_peak_utc,
     run_cache_cliff_concurrency_crn_ablation,
 )
+from .quota_reset_and_payload_cliff_guard import (
+    EndpointQuotaCapabilitySpec,
+    evaluate_quota_vs_infra_transition,
+    parse_quota_reset_text_to_utc,
+    rank_zero_overage_capability_routes,
+)
+from .dbif_whittle_gpu_zdr_guard import (
+    CEREBRAS_FREE_RETIRED_EPOCH_UTC,
+    GITHUB_MODELS_RETIRED_EPOCH_UTC,
+    MODAL_H100_RATE_MICRO_USD_PER_SEC,
+    MODAL_L4_RATE_MICRO_USD_PER_SEC,
+    MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC,
+    DualBucketEscrowLedger,
+    compute_causal_gpu_worst_case_micro_usd,
+    compute_coupled_gpu_batch_micro_usd,
+    compute_dynamic_voucher_reserve_micro_usd,
+    dbif_whittle_gpu_zdr_gate_bps,
+    evaluate_zdr_fail_closed_endpoint,
+    run_crn_dbif_whittle_ablation,
+    verify_dbif_counterexamples,
+)
 
 __version__ = "4.1.0"
 
 __all__ = [
+    "CEREBRAS_FREE_RETIRED_EPOCH_UTC",
+    "GITHUB_MODELS_RETIRED_EPOCH_UTC",
+    "MODAL_H100_RATE_MICRO_USD_PER_SEC",
+    "MODAL_L4_RATE_MICRO_USD_PER_SEC",
+    "MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC",
+    "DualBucketEscrowLedger",
+    "compute_causal_gpu_worst_case_micro_usd",
+    "compute_coupled_gpu_batch_micro_usd",
+    "compute_dynamic_voucher_reserve_micro_usd",
+    "dbif_whittle_gpu_zdr_gate_bps",
+    "evaluate_zdr_fail_closed_endpoint",
+    "run_crn_dbif_whittle_ablation",
+    "verify_dbif_counterexamples",
+    "EndpointQuotaCapabilitySpec",
+    "evaluate_quota_vs_infra_transition",
+    "parse_quota_reset_text_to_utc",
+    "rank_zero_overage_capability_routes",
     "FILE_OCR_FLAT_MICRO_USD_PER_PAGE",
     "SERVER_SIDE_SEARCH_REQUEST_FEE_MICRO_USD",
     "STANDALONE_SEARCH_MICRO_USD_PER_REQ",
@@ -265,38 +299,3 @@ __all__ = [
     "weyl_minute_offset",
     "weyl_slot",
 ]
-
-try:
-    from .dbif_whittle_gpu_zdr_guard import (
-        CEREBRAS_FREE_RETIRED_EPOCH_UTC,
-        GITHUB_MODELS_RETIRED_EPOCH_UTC,
-        MODAL_H100_RATE_MICRO_USD_PER_SEC,
-        MODAL_L4_RATE_MICRO_USD_PER_SEC,
-        MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC,
-        DualBucketEscrowLedger,
-        compute_coupled_gpu_batch_micro_usd,
-        compute_dynamic_voucher_reserve_micro_usd,
-        dbif_whittle_gpu_zdr_gate_bps,
-        evaluate_zdr_fail_closed_endpoint,
-        run_crn_dbif_whittle_ablation,
-        verify_dbif_counterexamples,
-    )
-
-    __all__.extend(
-        [
-            "CEREBRAS_FREE_RETIRED_EPOCH_UTC",
-            "GITHUB_MODELS_RETIRED_EPOCH_UTC",
-            "MODAL_H100_RATE_MICRO_USD_PER_SEC",
-            "MODAL_L4_RATE_MICRO_USD_PER_SEC",
-            "MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC",
-            "DualBucketEscrowLedger",
-            "compute_coupled_gpu_batch_micro_usd",
-            "compute_dynamic_voucher_reserve_micro_usd",
-            "dbif_whittle_gpu_zdr_gate_bps",
-            "evaluate_zdr_fail_closed_endpoint",
-            "run_crn_dbif_whittle_ablation",
-            "verify_dbif_counterexamples",
-        ]
-    )
-except ImportError:
-    pass
