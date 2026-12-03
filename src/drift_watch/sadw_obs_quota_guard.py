@@ -52,6 +52,17 @@ BILLING_QUOTA_EXHAUSTED_TOKENS = frozenset(
         "credit_balance_too_low",
         "usage_limit_exceeded",
         "paygo_limit_exceeded",
+        "authz_insufficient_balance",
+        "insufficient_balance",
+        "insufficientbalanceerror",
+        "account balance not enough",
+        "insufficient_funds",
+        "insufficient_credit",
+        "linkupinsufficientcrediterror",
+        "run out of credit",
+        "no_more_credits",
+        "api_key_budget_exceeded",
+        "team_budget_exceeded",
     }
 )
 
@@ -289,7 +300,7 @@ def _has_billing_exhausted_token(err_obj: Any) -> bool:
         low = err_obj.strip().lower()
         return any(tok in low for tok in BILLING_QUOTA_EXHAUSTED_TOKENS)
     if isinstance(err_obj, Mapping):
-        for k in ("code", "type", "message", "reason"):
+        for k in ("code", "name", "type", "message", "detail", "reason", "error_code"):
             sub = err_obj.get(k)
             if isinstance(sub, str):
                 low = sub.strip().lower()
@@ -308,7 +319,7 @@ def classify_upstream_http_outcome(
         return "PAYMENT_REQUIRED_402"
     if isinstance(json_body, Mapping):
         err_field = json_body.get("error")
-        if _has_billing_exhausted_token(err_field):
+        if _has_billing_exhausted_token(err_field) or _has_billing_exhausted_token(json_body):
             return "PAYMENT_REQUIRED_402"
     if code in (429, 434):
         return "RATE_LIMIT_429"

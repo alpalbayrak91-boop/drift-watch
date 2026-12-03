@@ -586,5 +586,60 @@ class TestSadwObsQuotaGuard(unittest.TestCase):
                 self.assertNotIn(chr(36), lean_path.read_text(encoding='utf-8'))
 
 
+    def test_29_cx11_jina_403_linkup_429_exa_402_and_firecrawl_index_429(self) -> None:
+        import drift_watch.sadw_obs_quota_guard as m
+        self.assertEqual(
+            m.classify_upstream_http_outcome(
+                403,
+                {
+                    "code": 403,
+                    "name": "InsufficientBalanceError",
+                    "message": "Account balance not enough to run this query, please recharge.",
+                    "status": 40301,
+                },
+            ),
+            "PAYMENT_REQUIRED_402",
+        )
+        self.assertEqual(
+            m.classify_upstream_http_outcome(403, {"error": {"code": "AUTHZ_INSUFFICIENT_BALANCE"}}),
+            "PAYMENT_REQUIRED_402",
+        )
+        self.assertEqual(
+            m.classify_upstream_http_outcome(
+                429,
+                {
+                    "error": {
+                        "code": "INSUFFICIENT_FUNDS",
+                        "message": "You have run out of credit or you are sending too many concurrent requests",
+                    }
+                },
+            ),
+            "PAYMENT_REQUIRED_402",
+        )
+        self.assertEqual(
+            m.classify_upstream_http_outcome(402, {"error": "API_KEY_BUDGET_EXCEEDED"}),
+            "PAYMENT_REQUIRED_402",
+        )
+        self.assertEqual(
+            m.classify_upstream_http_outcome(429, {"error": {"code": "INDEX_DAILY_LIMIT"}}),
+            "RATE_LIMIT_429",
+        )
+        jina_arm = m.SadwProviderArm(
+            "jina-reader-free", max_slots=4, zombie_ttl_ms=60000,
+            base_value_bps=6200, offpeak_eligible=False, cooldown_ms=30000,
+        )
+        self.assertEqual(
+            jina_arm.observe_outcome(
+                True,
+                403,
+                json_body={"name": "InsufficientBalanceError", "message": "Account balance not enough"},
+                now_ms=1000,
+            ),
+            "PAYMENT_REQUIRED_402",
+        )
+        self.assertTrue(jina_arm.credit_exhausted)
+        self.assertEqual(jina_arm.whittle_index_bps(False, 8000, 1, now_ms=2000), -30000)
+
+
 if __name__ == "__main__":
     unittest.main()
