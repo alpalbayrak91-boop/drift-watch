@@ -23,6 +23,12 @@
          ElevenLabs min(3 * c_sub, 300) burst tavani ve 2x marjinal maliyet konveksligi (T7),
          ve saat kaymasi (clock-skew) aninda tahliyede active + free = max_slots yuva
          korunumu ile tekil +1 karantina artisi (T8, T9).
+      4. SADW-v2.1 yama teoremleri (IS-BLG-2F045F38): aktif HALF_OPEN yoklamasi sirasinda
+         probe_epoch = None kilit-oncesi tamamlanmalarin (402/432/433 haric) aktif yoklama
+         epochunu bozmamasi ve gercek yoklama basarisinin toparlanmayi tamamlamasi (T13, T14),
+         Tavily HTTP 432/433 kredi tukenmesinin -30000 karantinaya ve HTTP 434 Flex asiminin
+         -27000 cooldown kilidine eslenmesi (T15), ve sadw tam sayi polinomunun tam karisik
+         ikinci farklari (+12, +10, +10 bps, T16). decide kullanilmamistir.
   (ii) BU DOSYA NEYI KANITLAMAZ:
       1. Gercek internet trafigi altinda HTTP 429 / 503 varislarinin stokastik dagilimini
          (Poisson, Hawkes veya Markov-modullu kuyruk surecleri) kanitlamaz.
@@ -363,5 +369,151 @@ theorem t12_eligible_offpeak_strict_gain
   have hnb2 : ¬ (b2 < 2) := by omega
   simp [hnb2, hns]
   omega
+
+
+structure ProbeFenceState where
+  probeInFlight : Bool
+  probeEpoch : Nat
+  streak : Nat
+  creditExhausted : Bool
+
+def isHardBillingCode (httpCode : Nat) : Bool :=
+  httpCode == 402 || httpCode == 432 || httpCode == 433
+
+def observePreLockoutCompletion (s : ProbeFenceState) (httpCode : Nat) : ProbeFenceState :=
+  if s.probeInFlight then
+    if isHardBillingCode httpCode then
+      { probeInFlight := false
+        probeEpoch := 0
+        streak := s.streak + 1
+        creditExhausted := true }
+    else
+      s
+  else
+    s
+
+def observeFencedProbeSuccess (s : ProbeFenceState) (presentedEpoch : Nat) : ProbeFenceState :=
+  if s.probeInFlight && (presentedEpoch == s.probeEpoch) && !s.creditExhausted then
+    { probeInFlight := false
+      probeEpoch := 0
+      streak := 0
+      creditExhausted := false }
+  else
+    s
+
+theorem t13_cx5_pre_probe_non402_preserves_active_probe
+    (s : ProbeFenceState) (httpCode : Nat)
+    (hp : s.probeInFlight = true)
+    (hc : s.creditExhausted = false)
+    (h402 : httpCode ≠ 402)
+    (h432 : httpCode ≠ 432)
+    (h433 : httpCode ≠ 433) :
+    (observePreLockoutCompletion s httpCode).probeInFlight = true ∧
+    (observePreLockoutCompletion s httpCode).probeEpoch = s.probeEpoch ∧
+    (observePreLockoutCompletion s httpCode).streak = s.streak ∧
+    (observePreLockoutCompletion s httpCode).creditExhausted = false := by
+  unfold observePreLockoutCompletion isHardBillingCode
+  have hnb : (httpCode == 402 || httpCode == 432 || httpCode == 433) = false := by
+    simp [h402, h432, h433]
+  simp [hp, hc, hnb]
+
+theorem t14_cx5_fenced_probe_recovers_while_wrong_epoch_rejected
+    (s : ProbeFenceState) (httpCode wrongEpoch : Nat)
+    (hp : s.probeInFlight = true)
+    (hc : s.creditExhausted = false)
+    (h402 : httpCode ≠ 402)
+    (h432 : httpCode ≠ 432)
+    (h433 : httpCode ≠ 433)
+    (hw : wrongEpoch ≠ s.probeEpoch) :
+    let s1 := observePreLockoutCompletion s httpCode
+    let sWrong := observeFencedProbeSuccess s1 wrongEpoch
+    let sGood := observeFencedProbeSuccess sWrong s.probeEpoch
+    sWrong.probeInFlight = true ∧
+    sWrong.probeEpoch = s.probeEpoch ∧
+    sGood.probeInFlight = false ∧
+    sGood.streak = 0 := by
+  have hs1 : observePreLockoutCompletion s httpCode = s := by
+    unfold observePreLockoutCompletion isHardBillingCode
+    have hnb : (httpCode == 402 || httpCode == 432 || httpCode == 433) = false := by
+      simp [h402, h432, h433]
+    simp [hp, hnb]
+  dsimp
+  rw [hs1]
+  have hsw : observeFencedProbeSuccess s wrongEpoch = s := by
+    unfold observeFencedProbeSuccess
+    have hne : (wrongEpoch == s.probeEpoch) = false := by
+      simp [hw]
+    simp [hp, hne]
+  rw [hsw]
+  unfold observeFencedProbeSuccess
+  simp [hp, hc]
+
+def classifyTavilyAwareOutcome (httpCode : Nat) : Nat :=
+  if httpCode == 402 || httpCode == 432 || httpCode == 433 then 2
+  else if httpCode == 429 || httpCode == 434 then 1
+  else 0
+
+theorem t15_cx6_tavily_432_433_quarantine_and_434_cooldown
+    (probeInFlight streak t cooldownUntil persistOff b1 b2 bonusBps : Nat)
+    (offpeakEligible utcOffpeak : Bool)
+    (baseMinusHazard : Int)
+    (hs2 : streak ≥ 2)
+    (hwait : t < cooldownUntil)
+    (hb2 : 2 ≤ b2) :
+    classifyTavilyAwareOutcome 432 = 2 ∧
+    classifyTavilyAwareOutcome 433 = 2 ∧
+    classifyTavilyAwareOutcome 434 = 1 ∧
+    sadwV2WhittleIndex (if classifyTavilyAwareOutcome 432 == 2 then 1 else 0)
+      probeInFlight streak t cooldownUntil persistOff b1 b2
+      bonusBps offpeakEligible utcOffpeak baseMinusHazard = -30000 ∧
+    sadwV2WhittleIndex (if classifyTavilyAwareOutcome 433 == 2 then 1 else 0)
+      probeInFlight streak t cooldownUntil persistOff b1 b2
+      bonusBps offpeakEligible utcOffpeak baseMinusHazard = -30000 ∧
+    sadwV2GateScore (streak + classifyTavilyAwareOutcome 434) t cooldownUntil 1 b1 b2
+      offpeakEligible utcOffpeak = -27000 := by
+  have hc432 : classifyTavilyAwareOutcome 432 = 2 := rfl
+  have hc433 : classifyTavilyAwareOutcome 433 = 2 := rfl
+  have hc434 : classifyTavilyAwareOutcome 434 = 1 := rfl
+  refine ⟨hc432, hc433, hc434, ?_, ?_, ?_⟩
+  · unfold classifyTavilyAwareOutcome sadwV2WhittleIndex; simp
+  · unfold classifyTavilyAwareOutcome sadwV2WhittleIndex; simp
+  · rw [hc434]
+    have hs3 : streak + 1 ≥ 3 := by omega
+    exact (t4_pre_cooldown_circuit_locked (streak + 1) t cooldownUntil b1 b2
+      offpeakEligible utcOffpeak hs3 hwait hb2).1
+
+def sadwPoly (b0 b1 b2 s : Int) : Int :=
+  500 + 210 * b0 + 220 * b1 + 200 * b2 + 12 * (b0 * b1) + 10 * (b1 * b2) + 10 * (b0 * b2) - 280 * s
+
+theorem t16_supermodular_mixed_differences_exact
+    (b0 b1 b2 s : Int) :
+    sadwPoly (b0 + 1) (b1 + 1) b2 s - sadwPoly (b0 + 1) b1 b2 s
+      - sadwPoly b0 (b1 + 1) b2 s + sadwPoly b0 b1 b2 s = 12 ∧
+    sadwPoly b0 (b1 + 1) (b2 + 1) s - sadwPoly b0 (b1 + 1) b2 s
+      - sadwPoly b0 b1 (b2 + 1) s + sadwPoly b0 b1 b2 s = 10 ∧
+    sadwPoly (b0 + 1) b1 (b2 + 1) s - sadwPoly (b0 + 1) b1 b2 s
+      - sadwPoly b0 b1 (b2 + 1) s + sadwPoly b0 b1 b2 s = 10 := by
+  unfold sadwPoly
+  simp [Int.add_mul, Int.mul_add]
+  omega
+
+
+#print axioms t1a_baseten_geometric_tail_closed_form
+#print axioms t1b_baseten_geometric_tail_exceeds_naive
+#print axioms t2_http402_credit_circuit_breaker
+#print axioms t3_half_open_cooldown_recovery
+#print axioms t4_pre_cooldown_circuit_locked
+#print axioms t5_flat_rate_offpeak_invariance
+#print axioms t6_runpod_submission_ttl_window
+#print axioms t7_elevenlabs_burst_cap_and_strict_convexity
+#print axioms t8_clock_skew_eviction_slot_conservation
+#print axioms t9_iterated_clock_skew_conservation
+#print axioms t10_single_flight_probe_blocks_concurrent_herd
+#print axioms t11_circuit_breaker_strict_hierarchy
+#print axioms t12_eligible_offpeak_strict_gain
+#print axioms t13_cx5_pre_probe_non402_preserves_active_probe
+#print axioms t14_cx5_fenced_probe_recovers_while_wrong_epoch_rejected
+#print axioms t15_cx6_tavily_432_433_quarantine_and_434_cooldown
+#print axioms t16_supermodular_mixed_differences_exact
 
 end DriftWatch.SadwV2

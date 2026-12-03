@@ -50,6 +50,8 @@ BILLING_QUOTA_EXHAUSTED_TOKENS = frozenset(
         "payment_required",
         "billing_hard_limit_reached",
         "credit_balance_too_low",
+        "usage_limit_exceeded",
+        "paygo_limit_exceeded",
     }
 )
 
@@ -302,13 +304,13 @@ def classify_upstream_http_outcome(
 ) -> str:
     """Classify HTTP outcomes with envelope-safe embedded error & billing-cliff detection."""
     code = _require_strict_int(http_status, "http_status")
-    if code == 402:
+    if code in (402, 432, 433):
         return "PAYMENT_REQUIRED_402"
     if isinstance(json_body, Mapping):
         err_field = json_body.get("error")
         if _has_billing_exhausted_token(err_field):
             return "PAYMENT_REQUIRED_402"
-    if code == 429:
+    if code in (429, 434):
         return "RATE_LIMIT_429"
     if code >= 500:
         return "UPSTREAM_5XX"
@@ -401,6 +403,7 @@ class SadwProviderArm:
         self._probe_epoch: Optional[int] = None
         self._probe_lease_until_ms: int = 0
         self._stale_probe_rejections: int = 0
+        self._pre_probe_isolated_completions: int = 0
         self._used_topup_tx_ids: Set[str] = set()
         self.reaped_zombies_total: int = 0
         self.clock_skew_quarantines: int = 0
@@ -435,6 +438,10 @@ class SadwProviderArm:
     @property
     def stale_probe_rejections(self) -> int:
         return self._stale_probe_rejections
+
+    @property
+    def pre_probe_isolated_completions(self) -> int:
+        return self._pre_probe_isolated_completions
 
     @property
     def active_slots(self) -> int:
@@ -604,12 +611,29 @@ class SadwProviderArm:
                 self._stale_probe_rejections += 1
                 return "STALE_PROBE_EPOCH"
 
-        was_probing = self._probe_in_flight
-        if was_probing:
+        verdict = classify_upstream_http_outcome(http_status, json_body)
+
+        if self._probe_in_flight and probe_epoch is None:
+            if verdict == "PAYMENT_REQUIRED_402":
+                self._probe_in_flight = False
+                self._probe_epoch = None
+                self._credit_exhausted = True
+                self.alpha_429 += 1
+                self._http429_streak += 1
+                self._last_failure_ms = eff_now
+                return "PAYMENT_REQUIRED_402"
+            if self._credit_exhausted:
+                return "QUARANTINED_402"
+            if verdict in ("RATE_LIMIT_429", "HTTP200_EMBEDDED_ERROR", "UPSTREAM_5XX"):
+                self.alpha_429 += 1
+            elif verdict == "OK":
+                self.beta_ok += 1
+            self._pre_probe_isolated_completions += 1
+            return "PRE_PROBE_COMPLETION_ISOLATED"
+
+        if self._probe_in_flight:
             self._probe_in_flight = False
             self._probe_epoch = None
-
-        verdict = classify_upstream_http_outcome(http_status, json_body)
         if self._credit_exhausted:
             if verdict == "PAYMENT_REQUIRED_402":
                 return "PAYMENT_REQUIRED_402"
