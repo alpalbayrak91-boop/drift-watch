@@ -157,6 +157,24 @@ from .firecrawl_v2_serp_wa_guard import (
     select_repaired_serp_provider,
     validate_firecrawl_v2_payload,
 )
+from .quota_reset_and_index_cliff_guard import (
+    FIRECRAWL_AGENT_DEFAULT_PAID_CAP,
+    FIRECRAWL_FREE_INDEX_ENDPOINTS,
+    FIRECRAWL_GOV_RPM,
+    FIRECRAWL_INDEX_DAILY_LIMIT,
+    FIRECRAWL_INDEX_LOCK80_DAILY,
+    FIRECRAWL_RESEARCH_RPM,
+    FirecrawlAgentSettlement,
+    FirecrawlIndexOrScrapeDecision,
+    ParsedQuotaReset,
+    WorkerCounterState,
+    compute_firecrawl_scrape_page_credits,
+    evaluate_firecrawl_research_index_vs_scrape,
+    parse_quota_reset_epoch_s,
+    reconcile_firecrawl_v2_agent_settlement,
+    run_quota_reset_and_index_cliff_crn,
+    step_quota_vs_infra_state,
+)
 from .bigquery_dryrun_byte_guard import (
     BQ_DEFAULT_QUERY_CAP_BYTES,
     BQ_FREE_TIER_BYTES,
@@ -217,6 +235,22 @@ from .github_nat_ratelimit_304_guard import (
 __version__ = "4.1.0"
 
 __all__ = [
+    "FIRECRAWL_AGENT_DEFAULT_PAID_CAP",
+    "FIRECRAWL_FREE_INDEX_ENDPOINTS",
+    "FIRECRAWL_GOV_RPM",
+    "FIRECRAWL_INDEX_DAILY_LIMIT",
+    "FIRECRAWL_INDEX_LOCK80_DAILY",
+    "FIRECRAWL_RESEARCH_RPM",
+    "FirecrawlAgentSettlement",
+    "FirecrawlIndexOrScrapeDecision",
+    "ParsedQuotaReset",
+    "WorkerCounterState",
+    "compute_firecrawl_scrape_page_credits",
+    "evaluate_firecrawl_research_index_vs_scrape",
+    "parse_quota_reset_epoch_s",
+    "reconcile_firecrawl_v2_agent_settlement",
+    "run_quota_reset_and_index_cliff_crn",
+    "step_quota_vs_infra_state",
     "GITHUB_AUTH_CORE_LIMIT_PER_HR",
     "GITHUB_AUTH_CORE_LOCK80_PER_HR",
     "GITHUB_CODE_SEARCH_AUTH_LIMIT_PER_MIN",
