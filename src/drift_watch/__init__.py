@@ -126,9 +126,38 @@ from .dec2026_sunset_surcharge_guard import (
     run_crn500_dec2026_sunset_ablation,
 )
 
+from .cache_cliff_spendguard import (
+    FILE_OCR_FLAT_MICRO_USD_PER_PAGE,
+    SERVER_SIDE_SEARCH_REQUEST_FEE_MICRO_USD,
+    STANDALONE_SEARCH_MICRO_USD_PER_REQ,
+    CacheCliffLaneSpec,
+    HardCapConcurrencyLedger,
+    build_default_cache_cliff_lanes,
+    cache_cliff_spendguard_zero_cash_gate_bps,
+    cache_concurrency_whittle_index,
+    compute_cache_cliff_call_cost_usd,
+    compute_flat_ocr_cost_micro_usd,
+    compute_web_search_route_micro_usd,
+    is_weekday_peak_utc,
+    run_cache_cliff_concurrency_crn_ablation,
+)
+
 __version__ = "4.1.0"
 
 __all__ = [
+    "FILE_OCR_FLAT_MICRO_USD_PER_PAGE",
+    "SERVER_SIDE_SEARCH_REQUEST_FEE_MICRO_USD",
+    "STANDALONE_SEARCH_MICRO_USD_PER_REQ",
+    "CacheCliffLaneSpec",
+    "HardCapConcurrencyLedger",
+    "build_default_cache_cliff_lanes",
+    "cache_cliff_spendguard_zero_cash_gate_bps",
+    "cache_concurrency_whittle_index",
+    "compute_cache_cliff_call_cost_usd",
+    "compute_flat_ocr_cost_micro_usd",
+    "compute_web_search_route_micro_usd",
+    "is_weekday_peak_utc",
+    "run_cache_cliff_concurrency_crn_ablation",
     "FIRECRAWL_EXTRACT_SUNSET_EPOCH_UTC",
     "GOOGLE_CSE_SUNSET_EPOCH_UTC",
     "NAGER_V3_EOL_EPOCH_UTC",
