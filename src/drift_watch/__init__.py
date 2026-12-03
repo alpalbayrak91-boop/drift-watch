@@ -339,3 +339,44 @@ try:
     )
 except ImportError:
     pass
+
+
+from .quota_reset_and_index_cliff_guard import (
+    FIRECRAWL_AGENT_DEFAULT_PAID_CAP,
+    FIRECRAWL_FREE_INDEX_ENDPOINTS,
+    FIRECRAWL_GOV_RPM,
+    FIRECRAWL_INDEX_DAILY_LIMIT,
+    FIRECRAWL_INDEX_LOCK80_DAILY,
+    FIRECRAWL_RESEARCH_RPM,
+    FirecrawlAgentSettlement,
+    FirecrawlIndexOrScrapeDecision,
+    ParsedQuotaReset,
+    WorkerCounterState,
+    compute_firecrawl_scrape_page_credits,
+    evaluate_firecrawl_research_index_vs_scrape,
+    parse_quota_reset_epoch_s,
+    reconcile_firecrawl_v2_agent_settlement,
+    run_quota_reset_and_index_cliff_crn,
+    step_quota_vs_infra_state,
+)
+
+__all__.extend(
+    [
+        "FIRECRAWL_AGENT_DEFAULT_PAID_CAP",
+        "FIRECRAWL_FREE_INDEX_ENDPOINTS",
+        "FIRECRAWL_GOV_RPM",
+        "FIRECRAWL_INDEX_DAILY_LIMIT",
+        "FIRECRAWL_INDEX_LOCK80_DAILY",
+        "FIRECRAWL_RESEARCH_RPM",
+        "FirecrawlAgentSettlement",
+        "FirecrawlIndexOrScrapeDecision",
+        "ParsedQuotaReset",
+        "WorkerCounterState",
+        "compute_firecrawl_scrape_page_credits",
+        "evaluate_firecrawl_research_index_vs_scrape",
+        "parse_quota_reset_epoch_s",
+        "reconcile_firecrawl_v2_agent_settlement",
+        "run_quota_reset_and_index_cliff_crn",
+        "step_quota_vs_infra_state",
+    ]
+)
