@@ -85,11 +85,15 @@ from .sadw_obs_quota_guard import (
     CloudflareObservabilityGuard,
     SadwProviderArm,
     SadwZombieOffPeakRouter,
+    baseten_scaledown_tail_replica_seconds,
     classify_upstream_http_outcome,
+    elevenlabs_burst_call_cost_micro_usd,
     is_deepseek_offpeak_utc,
     is_window_offpeak_utc,
     parse_wrangler_toml_subset,
     run_sadw_crn_ablation,
+    run_sadw_v2_multimode_crn_ablation,
+    runpod_submission_ttl_window_ms,
     sadw_obs_zero_cash_bin_gate_bps,
     sadw_obs_zero_cash_gate_bps,
 )
@@ -105,7 +109,6 @@ from .tls_saas_passkey_aws_guard import (
     run_crn500_drift_guard_ablation,
     tls_saas_passkey_aws_zero_cash_gate_bps,
 )
-
 
 from .dec2026_sunset_surcharge_guard import (
     FIRECRAWL_EXTRACT_SUNSET_EPOCH_UTC,
@@ -155,11 +158,15 @@ __all__ = [
     "CloudflareObservabilityGuard",
     "SadwProviderArm",
     "SadwZombieOffPeakRouter",
+    "baseten_scaledown_tail_replica_seconds",
     "classify_upstream_http_outcome",
+    "elevenlabs_burst_call_cost_micro_usd",
     "is_deepseek_offpeak_utc",
     "is_window_offpeak_utc",
     "parse_wrangler_toml_subset",
     "run_sadw_crn_ablation",
+    "run_sadw_v2_multimode_crn_ablation",
+    "runpod_submission_ttl_window_ms",
     "sadw_obs_zero_cash_bin_gate_bps",
     "sadw_obs_zero_cash_gate_bps",
     "__version__",
@@ -229,3 +236,38 @@ __all__ = [
     "weyl_minute_offset",
     "weyl_slot",
 ]
+
+try:
+    from .dbif_whittle_gpu_zdr_guard import (
+        CEREBRAS_FREE_RETIRED_EPOCH_UTC,
+        GITHUB_MODELS_RETIRED_EPOCH_UTC,
+        MODAL_H100_RATE_MICRO_USD_PER_SEC,
+        MODAL_L4_RATE_MICRO_USD_PER_SEC,
+        MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC,
+        DualBucketEscrowLedger,
+        compute_coupled_gpu_batch_micro_usd,
+        compute_dynamic_voucher_reserve_micro_usd,
+        dbif_whittle_gpu_zdr_gate_bps,
+        evaluate_zdr_fail_closed_endpoint,
+        run_crn_dbif_whittle_ablation,
+        verify_dbif_counterexamples,
+    )
+
+    __all__.extend(
+        [
+            "CEREBRAS_FREE_RETIRED_EPOCH_UTC",
+            "GITHUB_MODELS_RETIRED_EPOCH_UTC",
+            "MODAL_H100_RATE_MICRO_USD_PER_SEC",
+            "MODAL_L4_RATE_MICRO_USD_PER_SEC",
+            "MODAL_MODEL_API_CREDIT_EXCLUSION_EPOCH_UTC",
+            "DualBucketEscrowLedger",
+            "compute_coupled_gpu_batch_micro_usd",
+            "compute_dynamic_voucher_reserve_micro_usd",
+            "dbif_whittle_gpu_zdr_gate_bps",
+            "evaluate_zdr_fail_closed_endpoint",
+            "run_crn_dbif_whittle_ablation",
+            "verify_dbif_counterexamples",
+        ]
+    )
+except ImportError:
+    pass
