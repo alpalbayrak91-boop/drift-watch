@@ -1,0 +1,91 @@
+{
+  "version": "v1.0.0",
+  "entity": {
+    "type": "individual",
+    "role": "owner",
+    "name": "Alp Albayrak",
+    "email": "alpalbayrak91@gmail.com",
+    "phone": "",
+    "description": "Independent open-source software security, sequential monitoring, and formal verification engineer maintaining Drift-Watch, ProofGate, and WheelCap.",
+    "webpageUrl": {
+      "url": "https://github.com/alpalbayrak91-boop",
+      "wellKnown": ""
+    }
+  },
+  "projects": [
+    {
+      "guid": "drift-watch",
+      "name": "Drift-Watch",
+      "description": "Zero-dependency Python 3.10+ and Cloudflare Workers TypeScript sequential API, MCP, policy, and cloud quota drift radar (v4.1.0) with coprime Weyl HTTP 304 scheduling, Ville e-processes, RFC 8785 JCS and RFC 6962 Merkle transparency receipts, and Pure-Init Lean 4 soundness proofs.",
+      "webpageUrl": {
+        "url": "https://github.com/alpalbayrak91-boop/drift-watch",
+        "wellKnown": ""
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/alpalbayrak91-boop/drift-watch",
+        "wellKnown": ""
+      },
+      "licenses": [
+        "spdx:MIT"
+      ],
+      "tags": [
+        "monitoring",
+        "sequential-analysis",
+        "cusum",
+        "rfc6962",
+        "rfc8785",
+        "formal-verification",
+        "lean4",
+        "developer-tools"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "direct-bank-usd",
+        "type": "bank",
+        "address": "Contact alpalbayrak91@gmail.com for USD SWIFT/wire details",
+        "description": "Direct USD bank transfer in maintainer name."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "drift-watch-core-10k",
+        "status": "active",
+        "name": "Drift-Watch Core & DriftBench-50 Maintenance",
+        "description": "Annual maintenance of the zero-dependency Python 3.10+ and Cloudflare Workers sequential drift detectors, DriftBench-50 reproducibility suite, and RFC 6962/8785 receipt verifier.",
+        "amount": 10000,
+        "currency": "USD",
+        "frequency": "yearly",
+        "channels": [
+          "direct-bank-usd"
+        ]
+      },
+      {
+        "guid": "drift-watch-formal-25k",
+        "status": "active",
+        "name": "Drift-Watch Formal Kernel & Policy Guard Roadmap",
+        "description": "Annual expansion of Pure-Init Lean 4 soundness proofs for API sunset, quota cliff, and sequential e-process guards.",
+        "amount": 25000,
+        "currency": "USD",
+        "frequency": "yearly",
+        "channels": [
+          "direct-bank-usd"
+        ]
+      },
+      {
+        "guid": "community-support-usd",
+        "status": "active",
+        "name": "Open Community Support",
+        "description": "One-time USD support toward public benchmark maintenance and continuous integration.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "direct-bank-usd"
+        ]
+      }
+    ]
+  }
+}
