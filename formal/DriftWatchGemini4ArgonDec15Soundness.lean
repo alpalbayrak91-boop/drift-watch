@@ -340,3 +340,536 @@ theorem t12_gate_supermodular_second_diff
 #print axioms t12_gate_supermodular_second_diff
 
 end DriftWatchGemini4ArgonDec15Soundness
+
+-- CI-wired `--trust=0` inclusion of CoupledAgenticSearchJan2027 (CS01..CS14)
+namespace DriftWatchCoupledAgenticSearchJan2027
+
+inductive ExaEndpoint where
+  | researchRetired
+  | contents
+  | searchLite
+  | agentXHigh
+  deriving DecidableEq, Repr
+
+def tavilyProEscrowAdmit (settled escrowed : Nat) : Bool :=
+  decide (settled + escrowed + 250 <= 800)
+
+def exaEvaluate (ep : ExaEndpoint) (used pages views : Nat) : Bool × Nat × Nat :=
+  match ep with
+  | ExaEndpoint.researchRetired => (false, 410, 0)
+  | ExaEndpoint.contents =>
+      let v := if views == 0 then 1 else views
+      let cost := pages * v * 1000
+      if decide (used + cost <= 8000000) then (true, 200, cost) else (false, 429, cost)
+  | ExaEndpoint.searchLite =>
+      let cost := 4000 + pages * views * 1000
+      if decide (used + cost <= 8000000) then (true, 200, cost) else (false, 429, cost)
+  | ExaEndpoint.agentXHigh =>
+      let cost := 1000000
+      if decide (used + cost <= 8000000) then (true, 200, cost) else (false, 429, cost)
+
+def fcInteractCredits (mins : Nat) (hasPrompt zdrEnabled : Bool) : Nat :=
+  mins * ((if hasPrompt then 7 else 2) + (if zdrEnabled then 2 else 0))
+
+def fcZdrHttpStatus
+    (zdrEnabled teamZdrAuth isAgentFetch : Bool)
+    (ageHours : Nat)
+    (nonZdrSession replayNoUrl badOption : Bool) : Nat :=
+  if !zdrEnabled then
+    200
+  else if !teamZdrAuth then
+    403
+  else if isAgentFetch && decide (24 < ageHours) then
+    410
+  else if nonZdrSession || replayNoUrl then
+    409
+  else if badOption then
+    400
+  else
+    200
+
+def fcAgentUsesFreeDailyRun (maxCredits runsUsed : Nat) (zdrEnabled : Bool) : Bool :=
+  decide (maxCredits <= 2500) && decide (runsUsed < 5) && !zdrEnabled
+
+def effectivePoolCapacity
+    (recurring requiresCard zeroCardStrict : Bool)
+    (lock80Cap lifeUsed curUsed : Nat) : Nat :=
+  if zeroCardStrict && requiresCard then
+    0
+  else if recurring then
+    lock80Cap - curUsed
+  else
+    lock80Cap - lifeUsed
+
+def gemini38FlashNumeratorX2
+    (nowEpoch uIn cIn outTok storeHr : Nat)
+    (longCtx : Bool) : Nat :=
+  let mult := if decide (1798761600 <= nowEpoch) then 2 else 1
+  let inRate := (if longCtx then 2700000 else 1500000) * mult
+  let outRate := (if longCtx then 13500000 else 7500000) * mult
+  let cacheRate := 150000 * mult
+  let storeRate := 1000000 * mult
+  uIn * inRate + outTok * outRate + cIn * cacheRate + storeHr * storeRate
+
+def gemini25ProAutoRouteNumeratorX2
+    (nowEpoch uIn cIn outTok storeHr : Nat)
+    (longCtx : Bool) : Option Nat :=
+  if decide (1796083200 <= nowEpoch) then
+    some (gemini38FlashNumeratorX2 nowEpoch uIn cIn outTok storeHr longCtx)
+  else
+    none
+
+def gemini31TtsPreviewAllowed (nowEpoch : Nat) : Bool :=
+  !decide (1797552000 <= nowEpoch)
+
+def gate6ScoreBps (b1 b2 b3 b4 b5 b6 : Int) : Int :=
+  if b1 < 0 || b1 > 100 || b2 < 0 || b2 > 100 || b3 < 0 || b3 > 100 ||
+     b4 < 0 || b4 > 100 || b5 < 0 || b5 > 100 || b6 < 0 || b6 > 100 then
+    -31000
+  else if b1 < 60 || b2 < 60 || b3 < 60 || b4 < 60 || b5 < 60 || b6 < 60 then
+    -27000
+  else
+    let u1 := b1 - 60
+    let u2 := b2 - 60
+    let u3 := b3 - 60
+    let u4 := b4 - 60
+    let u5 := b5 - 60
+    let u6 := b6 - 60
+    64000 + (22 * u1 + 20 * u2 + 18 * u3 + 16 * u4 + 14 * u5 + 20 * u6)
+      + 2 * (u1 * u2 + u1 * u3 + u1 * u4 + u1 * u5 + u1 * u6 +
+             u2 * u3 + u2 * u4 + u2 * u5 + u2 * u6 +
+             u3 * u4 + u3 * u5 + u3 * u6 +
+             u4 * u5 + u4 * u6 +
+             u5 * u6)
+
+theorem CS01_tavily_pro_escrow_bounds_all_realizations
+    (avail esc settled c : Nat)
+    (hcons : avail + esc + settled = 1000)
+    (hadm : tavilyProEscrowAdmit settled esc = true)
+    (hc : 15 <= c ∧ c <= 250) :
+    settled + c <= 800 ∧
+    (avail - 250 + (250 - c)) + esc + (settled + c) = 1000 :=
+by
+  unfold tavilyProEscrowAdmit at hadm
+  simp at hadm
+  omega
+
+theorem CS02_tavily_concurrent_naive_min_breaches_1000
+    (settled : Nat) (hs1 : 1 <= settled) (hs2 : settled <= 940) :
+    settled + 4 * 15 <= 1000 ∧ settled + 4 * 250 > 1000 :=
+by
+  omega
+
+theorem CS03_exa_research_retired_fail_closed_410 (used pages views : Nat) :
+    exaEvaluate ExaEndpoint.researchRetired used pages views = (false, 410, 0) :=
+by
+  rfl
+
+theorem CS04_exa_contents_multiview_exact_3x (pages : Nat) (_hp : 1 <= pages) :
+    (exaEvaluate ExaEndpoint.contents 0 pages 3).2.2 = 3 * (pages * 1000) ∧
+    (exaEvaluate ExaEndpoint.contents 0 pages 3).2.2 - (exaEvaluate ExaEndpoint.contents 0 pages 1).2.2 =
+      2 * (pages * 1000) :=
+by
+  have h3 : (exaEvaluate ExaEndpoint.contents 0 pages 3).2.2 = pages * 3 * 1000 := by
+    unfold exaEvaluate
+    simp
+    split <;> rfl
+  have h1 : (exaEvaluate ExaEndpoint.contents 0 pages 1).2.2 = pages * 1 * 1000 := by
+    unfold exaEvaluate
+    simp
+    split <;> rfl
+  rw [h3, h1]
+  omega
+
+theorem CS05_firecrawl_interact_prompt_strictly_exceeds_code_only
+    (mins : Nat) (zdr : Bool) (_hm : 1 <= mins) :
+    fcInteractCredits mins true zdr - fcInteractCredits mins false zdr = 5 * mins ∧
+    fcInteractCredits mins false zdr < fcInteractCredits mins true zdr :=
+by
+  cases zdr <;> simp [fcInteractCredits] <;> omega
+
+theorem CS06_firecrawl_zdr_status_precedence_sound
+    (age : Nat) (hage : 24 < age) :
+    fcZdrHttpStatus true false false 0 false false false = 403 ∧
+    fcZdrHttpStatus true true true age false false false = 410 ∧
+    fcZdrHttpStatus true true false 0 true false false = 409 ∧
+    fcZdrHttpStatus true true false 0 false false true = 400 ∧
+    fcZdrHttpStatus true true false 0 false false false = 200 :=
+by
+  unfold fcZdrHttpStatus
+  simp [hage]
+
+theorem CS07_firecrawl_agent_above_2500_never_uses_free_daily_runs
+    (maxCr runsUsed : Nat) (zdr : Bool) (hgt : 2500 < maxCr) :
+    fcAgentUsesFreeDailyRun maxCr runsUsed zdr = false :=
+by
+  unfold fcAgentUsesFreeDailyRun
+  have hle : ¬(maxCr <= 2500) := by omega
+  simp [hle]
+
+theorem CS08_serper_onetime_pool_zero_renewal_month2
+    (lifeUsed : Nat) (hlife : 2000 <= lifeUsed) :
+    effectivePoolCapacity false false true 2000 lifeUsed 0 = 0 ∧
+    effectivePoolCapacity true false true 5332 lifeUsed 0 = 5332 :=
+by
+  unfold effectivePoolCapacity
+  simp
+  omega
+
+theorem CS09_card_gated_trials_blocked_under_zero_card_strict
+    (recurring : Bool) (cap lifeUsed curUsed : Nat) :
+    effectivePoolCapacity recurring true true cap lifeUsed curUsed = 0 :=
+by
+  unfold effectivePoolCapacity
+  simp
+
+theorem CS10_gemini38_flash_jan2027_exact_2x_doubling
+    (epPre epPost uIn cIn outTok storeHr : Nat) (longCtx : Bool)
+    (hpre : epPre < 1798761600) (hpost : 1798761600 <= epPost) :
+    gemini38FlashNumeratorX2 epPost uIn cIn outTok storeHr longCtx =
+      2 * gemini38FlashNumeratorX2 epPre uIn cIn outTok storeHr longCtx :=
+by
+  have hnpre : ¬(1798761600 <= epPre) := by omega
+  cases longCtx <;> unfold gemini38FlashNumeratorX2 <;> simp [hnpre, hpost] <;> omega
+
+theorem CS11_gemini25_pro_autoroute_inherits_jan2027_doubling
+    (epDec epJan uIn cIn outTok storeHr : Nat) (longCtx : Bool)
+    (_hdec1 : 1796083200 <= epDec) (hdec2 : epDec < 1798761600)
+    (hjan : 1798761600 <= epJan) :
+    gemini25ProAutoRouteNumeratorX2 epJan uIn cIn outTok storeHr longCtx =
+      some (2 * gemini38FlashNumeratorX2 epDec uIn cIn outTok storeHr longCtx) :=
+by
+  have hjanDec : 1796083200 <= epJan := by omega
+  unfold gemini25ProAutoRouteNumeratorX2
+  simp [hjanDec]
+  exact CS10_gemini38_flash_jan2027_exact_2x_doubling epDec epJan uIn cIn outTok storeHr longCtx hdec2 hjan
+
+theorem CS12_gemini31_tts_preview_sunset_dec18 (ep : Nat) (hep : 1797552000 <= ep) :
+    gemini31TtsPreviewAllowed ep = false :=
+by
+  unfold gemini31TtsPreviewAllowed
+  simp [hep]
+
+theorem CS13_gate6_strict_supermodular_cross_diff
+    (a1 a2 b1 b2 c3 c4 c5 c6 : Int)
+    (ha : 60 <= a1 ∧ a1 < a2 ∧ a2 <= 100)
+    (hb : 60 <= b1 ∧ b1 < b2 ∧ b2 <= 100)
+    (hc : 60 <= c3 ∧ c3 <= 100 ∧ 60 <= c4 ∧ c4 <= 100 ∧
+          60 <= c5 ∧ c5 <= 100 ∧ 60 <= c6 ∧ c6 <= 100) :
+    gate6ScoreBps a2 b2 c3 c4 c5 c6 - gate6ScoreBps a1 b2 c3 c4 c5 c6 >
+    gate6ScoreBps a2 b1 c3 c4 c5 c6 - gate6ScoreBps a1 b1 c3 c4 c5 c6 :=
+by
+  have h1 : ¬(a2 < 0 || a2 > 100 || b2 < 0 || b2 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h2 : ¬(a2 < 60 || b2 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  have h3 : ¬(a1 < 0 || a1 > 100 || b2 < 0 || b2 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h4 : ¬(a1 < 60 || b2 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  have h5 : ¬(a2 < 0 || a2 > 100 || b1 < 0 || b1 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h6 : ¬(a2 < 60 || b1 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  have h7 : ¬(a1 < 0 || a1 > 100 || b1 < 0 || b1 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h8 : ¬(a1 < 60 || b1 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  unfold gate6ScoreBps
+  simp [h1, h2, h3, h4, h5, h6, h7, h8]
+  have hpos : 0 < (a2 - a1) * (b2 - b1) := Int.mul_pos (by omega) (by omega)
+  have expand : ∀ x y : Int, (x - 60) * (y - 60) = x * y - 60 * x - 60 * y + 3600 := fun x y => by
+    rw [Int.sub_mul, Int.mul_sub, Int.mul_sub]
+    omega
+  have expand_prod : (a2 - a1) * (b2 - b1) = a2 * b2 - a2 * b1 - a1 * b2 + a1 * b1 := by
+    rw [Int.sub_mul, Int.mul_sub, Int.mul_sub]
+    omega
+  have hid :
+    (64000 + (22 * (a2 - 60) + 20 * (b2 - 60) + 18 * (c3 - 60) + 16 * (c4 - 60) + 14 * (c5 - 60) + 20 * (c6 - 60)) +
+      2 * ((a2 - 60) * (b2 - 60) + (a2 - 60) * (c3 - 60) + (a2 - 60) * (c4 - 60) + (a2 - 60) * (c5 - 60) + (a2 - 60) * (c6 - 60) +
+           (b2 - 60) * (c3 - 60) + (b2 - 60) * (c4 - 60) + (b2 - 60) * (c5 - 60) + (b2 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60)) -
+     (64000 + (22 * (a1 - 60) + 20 * (b2 - 60) + 18 * (c3 - 60) + 16 * (c4 - 60) + 14 * (c5 - 60) + 20 * (c6 - 60)) +
+      2 * ((a1 - 60) * (b2 - 60) + (a1 - 60) * (c3 - 60) + (a1 - 60) * (c4 - 60) + (a1 - 60) * (c5 - 60) + (a1 - 60) * (c6 - 60) +
+           (b2 - 60) * (c3 - 60) + (b2 - 60) * (c4 - 60) + (b2 - 60) * (c5 - 60) + (b2 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60)))) -
+    ((64000 + (22 * (a2 - 60) + 20 * (b1 - 60) + 18 * (c3 - 60) + 16 * (c4 - 60) + 14 * (c5 - 60) + 20 * (c6 - 60)) +
+      2 * ((a2 - 60) * (b1 - 60) + (a2 - 60) * (c3 - 60) + (a2 - 60) * (c4 - 60) + (a2 - 60) * (c5 - 60) + (a2 - 60) * (c6 - 60) +
+           (b1 - 60) * (c3 - 60) + (b1 - 60) * (c4 - 60) + (b1 - 60) * (c5 - 60) + (b1 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60))) -
+     (64000 + (22 * (a1 - 60) + 20 * (b1 - 60) + 18 * (c3 - 60) + 16 * (c4 - 60) + 14 * (c5 - 60) + 20 * (c6 - 60)) +
+      2 * ((a1 - 60) * (b1 - 60) + (a1 - 60) * (c3 - 60) + (a1 - 60) * (c4 - 60) + (a1 - 60) * (c5 - 60) + (a1 - 60) * (c6 - 60) +
+           (b1 - 60) * (c3 - 60) + (b1 - 60) * (c4 - 60) + (b1 - 60) * (c5 - 60) + (b1 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60)))) =
+      2 * ((a2 - a1) * (b2 - b1)) := by
+    rw [expand a2 b2, expand a1 b2, expand a2 b1, expand a1 b1, expand_prod]
+    omega
+  omega
+
+theorem CS14_gate6_fail_closed_out_of_domain_and_below_floor
+    (b1 b2 b3 b4 b5 b6 : Int) (hneg : b3 < 0)
+    (f1 f2 f3 f4 f5 f6 : Int)
+    (hf : 0 <= f1 ∧ f1 < 60 ∧ 60 <= f2 ∧ f2 <= 100 ∧ 60 <= f3 ∧ f3 <= 100 ∧
+          60 <= f4 ∧ f4 <= 100 ∧ 60 <= f5 ∧ f5 <= 100 ∧ 60 <= f6 ∧ f6 <= 100) :
+    gate6ScoreBps b1 b2 b3 b4 b5 b6 = -31000 ∧
+    gate6ScoreBps f1 f2 f3 f4 f5 f6 = -27000 :=
+by
+  constructor
+  · unfold gate6ScoreBps
+    have hc1 : (b1 < 0 || b1 > 100 || b2 < 0 || b2 > 100 || b3 < 0 || b3 > 100 ||
+                b4 < 0 || b4 > 100 || b5 < 0 || b5 > 100 || b6 < 0 || b6 > 100) = true := by
+      simp [hneg]
+    simp [hc1]
+  · unfold gate6ScoreBps
+    have hc2 : ¬(f1 < 0 || f1 > 100 || f2 < 0 || f2 > 100 || f3 < 0 || f3 > 100 ||
+                 f4 < 0 || f4 > 100 || f5 < 0 || f5 > 100 || f6 < 0 || f6 > 100) := by simp; omega
+    have hc3 : (f1 < 60 || f2 < 60 || f3 < 60 || f4 < 60 || f5 < 60 || f6 < 60) = true := by
+      have hf1 : f1 < 60 := hf.2.1
+      simp [hf1]
+    simp [hc2, hc3]
+
+#print axioms CS01_tavily_pro_escrow_bounds_all_realizations
+#print axioms CS02_tavily_concurrent_naive_min_breaches_1000
+#print axioms CS03_exa_research_retired_fail_closed_410
+#print axioms CS04_exa_contents_multiview_exact_3x
+#print axioms CS05_firecrawl_interact_prompt_strictly_exceeds_code_only
+#print axioms CS06_firecrawl_zdr_status_precedence_sound
+#print axioms CS07_firecrawl_agent_above_2500_never_uses_free_daily_runs
+#print axioms CS08_serper_onetime_pool_zero_renewal_month2
+#print axioms CS09_card_gated_trials_blocked_under_zero_card_strict
+#print axioms CS10_gemini38_flash_jan2027_exact_2x_doubling
+#print axioms CS11_gemini25_pro_autoroute_inherits_jan2027_doubling
+#print axioms CS12_gemini31_tts_preview_sunset_dec18
+#print axioms CS13_gate6_strict_supermodular_cross_diff
+#print axioms CS14_gate6_fail_closed_out_of_domain_and_below_floor
+
+end DriftWatchCoupledAgenticSearchJan2027
+
+-- CI-wired `--trust=0` inclusion of VerifierArenaQuotaSoundness (VA01..VA10)
+namespace DriftWatchVerifierArenaQuotaSoundness
+
+def delphiConsumedSlots (explicitKey : Bool) (retries : Nat) : Nat :=
+  if explicitKey then 1 else 1 + retries
+
+def delphiEffectiveJudged (forCount againstCount : Nat) (dirLock : Bool) : Nat :=
+  if dirLock then
+    if againstCount == 0 then forCount else 0
+  else
+    if decide (0 < forCount) && decide (0 < againstCount) then 0 else forCount + againstCount
+
+def admitBetterCodesBundle
+    (files maxFileB totalB concImports : Nat)
+    (elabAsyncFalse : Bool) : Bool :=
+  decide (1 <= files) &&
+  decide (files <= 1000) &&
+  decide (maxFileB <= 8388608) &&
+  decide (totalB <= 16777216) &&
+  decide ((if elabAsyncFalse then 1 else concImports) * 3072 <= 24576)
+
+def orbitPencilCodewordDeg (B u r : Nat) : Nat :=
+  (B - 1) + (u - r - 3) * B
+
+def orbitPencilCollisionCard (B u : Nat) : Nat :=
+  u * B + (B - 1)
+
+def admitCompetitionInference
+    (retainsData transductiveBatch mitLicense : Bool)
+    (dailyUsed : Nat) : Bool :=
+  (!retainsData) && (!transductiveBatch) && mitLicense && decide (dailyUsed < 3)
+
+def arenaGate6Bps (b1 b2 b3 b4 b5 b6 : Int) : Int :=
+  if b1 < 0 || b1 > 100 || b2 < 0 || b2 > 100 || b3 < 0 || b3 > 100 ||
+     b4 < 0 || b4 > 100 || b5 < 0 || b5 > 100 || b6 < 0 || b6 > 100 then
+    -31000
+  else if b1 < 60 || b2 < 60 || b3 < 60 || b4 < 60 || b5 < 60 || b6 < 60 then
+    -27000
+  else
+    let u1 := b1 - 60
+    let u2 := b2 - 60
+    let u3 := b3 - 60
+    let u4 := b4 - 60
+    let u5 := b5 - 60
+    let u6 := b6 - 60
+    64500 + (24 * u1 + 21 * u2 + 19 * u3 + 17 * u4 + 15 * u5 + 19 * u6)
+      + 2 * (u1 * u2 + u1 * u3 + u1 * u4 + u1 * u5 + u1 * u6 +
+             u2 * u3 + u2 * u4 + u2 * u5 + u2 * u6 +
+             u3 * u4 + u3 * u5 + u3 * u6 +
+             u4 * u5 + u4 * u6 +
+             u5 * u6)
+
+theorem VA01_delphi_three_markets_insufficient_for_ten
+    (m1 m2 m3 : Nat) (h1 : m1 <= 3) (h2 : m2 <= 3) (h3 : m3 <= 3) :
+    m1 + m2 + m3 < 10 := by
+  omega
+
+theorem VA02_delphi_pigeonhole_min_four_markets
+    (k total : Nat) (hcap : total <= 3 * k) (hmin : 10 <= total) :
+    4 <= k := by
+  omega
+
+theorem VA03_delphi_idempotency_key_prevents_retry_slot_burn
+    (retries : Nat) (hr : 1 <= retries) :
+    delphiConsumedSlots true retries = 1 ∧
+    2 <= delphiConsumedSlots false retries ∧
+    delphiConsumedSlots false retries - delphiConsumedSlots true retries = retries := by
+  unfold delphiConsumedSlots
+  simp
+  omega
+
+theorem VA04_delphi_directional_lock_prevents_self_cancellation
+    (forCount againstCount : Nat) (hf : 1 <= forCount) (ha : 1 <= againstCount) :
+    delphiEffectiveJudged forCount againstCount false = 0 ∧
+    delphiEffectiveJudged forCount 0 true = forCount := by
+  unfold delphiEffectiveJudged
+  have hfp : 0 < forCount := by omega
+  have hap : 0 < againstCount := by omega
+  simp [hfp, hap]
+
+theorem VA05_better_codes_envelope_soundness
+    (files maxFileB totalB concImports : Nat) (elabAsyncFalse : Bool)
+    (hadm : admitBetterCodesBundle files maxFileB totalB concImports elabAsyncFalse = true) :
+    files <= 1000 ∧ maxFileB <= 8388608 ∧ totalB <= 16777216 ∧
+    (elabAsyncFalse = false -> concImports <= 8) := by
+  unfold admitBetterCodesBundle at hadm
+  cases elabAsyncFalse
+  · simp at hadm ⊢
+    omega
+  · simp at hadm ⊢
+    omega
+
+theorem VA06_orbit_pencil_codeword_degree_fits_half_domain
+    (B M u r : Nat)
+    (_hB : 1 <= B) (hM : 2 <= M) (hEven : M % 2 = 0)
+    (hGrid : M * B = 262144)
+    (hUr : 3 + r <= u ∧ u <= r + (M / 2 + 2)) :
+    orbitPencilCodewordDeg B u r <= 131071 := by
+  unfold orbitPencilCodewordDeg
+  have hq : u - r - 3 <= M / 2 - 1 := by omega
+  have hmul : (u - r - 3) * B <= (M / 2 - 1) * B := Nat.mul_le_mul_right B hq
+  have hhalf : M / 2 * 2 = M := by omega
+  have hprod : (M / 2) * B = 131072 := by
+    have h2 : 2 * ((M / 2) * B) = 262144 := by
+      calc
+        2 * ((M / 2) * B) = ((M / 2) * 2) * B := by
+          rw [Nat.mul_comm 2 ((M / 2) * B), Nat.mul_assoc, Nat.mul_comm B 2, ← Nat.mul_assoc]
+        _ = M * B := by rw [hhalf]
+        _ = 262144 := hGrid
+    omega
+  have hBle : B <= (M / 2) * B := Nat.le_mul_of_pos_left B (by omega)
+  have hexp : (M / 2 - 1) * B = (M / 2) * B - B := by
+    rw [Nat.sub_mul, Nat.one_mul]
+  rw [hexp, hprod] at hmul
+  rw [hprod] at hBle
+  omega
+
+theorem VA07_orbit_pencil_strict_monotone_in_fibres
+    (B u1 u2 : Nat) (hB : 2 <= B) (hu : u1 < u2)
+    (hCap : orbitPencilCollisionCard B u2 <= 262144) :
+    orbitPencilCollisionCard B u1 < orbitPencilCollisionCard B u2 ∧
+    262144 - orbitPencilCollisionCard B u2 < 262144 - orbitPencilCollisionCard B u1 := by
+  unfold orbitPencilCollisionCard at *
+  have hdiff : 1 <= u2 - u1 := by omega
+  have hmul : B <= (u2 - u1) * B := by
+    have hm := Nat.mul_le_mul_right B hdiff
+    simpa using hm
+  have hsub : (u2 - u1) * B = u2 * B - u1 * B := Nat.sub_mul u2 u1 B
+  omega
+
+theorem VA08_competition_inference_firewall_fail_closed
+    (transd mit : Bool) (dailyUsed : Nat) :
+    admitCompetitionInference true transd mit dailyUsed = false ∧
+    admitCompetitionInference false true mit dailyUsed = false ∧
+    admitCompetitionInference false false false dailyUsed = false ∧
+    admitCompetitionInference false false true 3 = false ∧
+    admitCompetitionInference false false true 2 = true := by
+  unfold admitCompetitionInference
+  simp
+
+theorem VA09_arena_gate6_strict_supermodular_cross_diff
+    (a1 a2 b1 b2 c3 c4 c5 c6 : Int)
+    (ha : 60 <= a1 ∧ a1 < a2 ∧ a2 <= 100)
+    (hb : 60 <= b1 ∧ b1 < b2 ∧ b2 <= 100)
+    (hc : 60 <= c3 ∧ c3 <= 100 ∧ 60 <= c4 ∧ c4 <= 100 ∧
+          60 <= c5 ∧ c5 <= 100 ∧ 60 <= c6 ∧ c6 <= 100) :
+    arenaGate6Bps a2 b2 c3 c4 c5 c6 - arenaGate6Bps a1 b2 c3 c4 c5 c6 >
+    arenaGate6Bps a2 b1 c3 c4 c5 c6 - arenaGate6Bps a1 b1 c3 c4 c5 c6 := by
+  have h1 : ¬(a2 < 0 || a2 > 100 || b2 < 0 || b2 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h2 : ¬(a2 < 60 || b2 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  have h3 : ¬(a1 < 0 || a1 > 100 || b2 < 0 || b2 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h4 : ¬(a1 < 60 || b2 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  have h5 : ¬(a2 < 0 || a2 > 100 || b1 < 0 || b1 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h6 : ¬(a2 < 60 || b1 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  have h7 : ¬(a1 < 0 || a1 > 100 || b1 < 0 || b1 > 100 || c3 < 0 || c3 > 100 ||
+              c4 < 0 || c4 > 100 || c5 < 0 || c5 > 100 || c6 < 0 || c6 > 100) := by simp; omega
+  have h8 : ¬(a1 < 60 || b1 < 60 || c3 < 60 || c4 < 60 || c5 < 60 || c6 < 60) := by simp; omega
+  unfold arenaGate6Bps
+  simp [h1, h2, h3, h4, h5, h6, h7, h8]
+  have hpos : 0 < (a2 - a1) * (b2 - b1) := Int.mul_pos (by omega) (by omega)
+  have expand : ∀ x y : Int, (x - 60) * (y - 60) = x * y - 60 * x - 60 * y + 3600 := fun x y => by
+    rw [Int.sub_mul, Int.mul_sub, Int.mul_sub]
+    omega
+  have expand_prod : (a2 - a1) * (b2 - b1) = a2 * b2 - a2 * b1 - a1 * b2 + a1 * b1 := by
+    rw [Int.sub_mul, Int.mul_sub, Int.mul_sub]
+    omega
+  have hid :
+    (64500 + (24 * (a2 - 60) + 21 * (b2 - 60) + 19 * (c3 - 60) + 17 * (c4 - 60) + 15 * (c5 - 60) + 19 * (c6 - 60)) +
+      2 * ((a2 - 60) * (b2 - 60) + (a2 - 60) * (c3 - 60) + (a2 - 60) * (c4 - 60) + (a2 - 60) * (c5 - 60) + (a2 - 60) * (c6 - 60) +
+           (b2 - 60) * (c3 - 60) + (b2 - 60) * (c4 - 60) + (b2 - 60) * (c5 - 60) + (b2 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60)) -
+     (64500 + (24 * (a1 - 60) + 21 * (b2 - 60) + 19 * (c3 - 60) + 17 * (c4 - 60) + 15 * (c5 - 60) + 19 * (c6 - 60)) +
+      2 * ((a1 - 60) * (b2 - 60) + (a1 - 60) * (c3 - 60) + (a1 - 60) * (c4 - 60) + (a1 - 60) * (c5 - 60) + (a1 - 60) * (c6 - 60) +
+           (b2 - 60) * (c3 - 60) + (b2 - 60) * (c4 - 60) + (b2 - 60) * (c5 - 60) + (b2 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60)))) -
+    ((64500 + (24 * (a2 - 60) + 21 * (b1 - 60) + 19 * (c3 - 60) + 17 * (c4 - 60) + 15 * (c5 - 60) + 19 * (c6 - 60)) +
+      2 * ((a2 - 60) * (b1 - 60) + (a2 - 60) * (c3 - 60) + (a2 - 60) * (c4 - 60) + (a2 - 60) * (c5 - 60) + (a2 - 60) * (c6 - 60) +
+           (b1 - 60) * (c3 - 60) + (b1 - 60) * (c4 - 60) + (b1 - 60) * (c5 - 60) + (b1 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60))) -
+     (64500 + (24 * (a1 - 60) + 21 * (b1 - 60) + 19 * (c3 - 60) + 17 * (c4 - 60) + 15 * (c5 - 60) + 19 * (c6 - 60)) +
+      2 * ((a1 - 60) * (b1 - 60) + (a1 - 60) * (c3 - 60) + (a1 - 60) * (c4 - 60) + (a1 - 60) * (c5 - 60) + (a1 - 60) * (c6 - 60) +
+           (b1 - 60) * (c3 - 60) + (b1 - 60) * (c4 - 60) + (b1 - 60) * (c5 - 60) + (b1 - 60) * (c6 - 60) +
+           (c3 - 60) * (c4 - 60) + (c3 - 60) * (c5 - 60) + (c3 - 60) * (c6 - 60) +
+           (c4 - 60) * (c5 - 60) + (c4 - 60) * (c6 - 60) + (c5 - 60) * (c6 - 60)))) =
+      2 * ((a2 - a1) * (b2 - b1)) := by
+    rw [expand a2 b2, expand a1 b2, expand a2 b1, expand a1 b1, expand_prod]
+    omega
+  omega
+
+theorem VA10_arena_gate6_fail_closed_out_of_domain_and_below_floor
+    (b1 b2 b3 b4 b5 b6 : Int) (hneg : b2 < 0)
+    (f1 f2 f3 f4 f5 f6 : Int)
+    (hf : 0 <= f1 ∧ f1 < 60 ∧ 60 <= f2 ∧ f2 <= 100 ∧ 60 <= f3 ∧ f3 <= 100 ∧
+          60 <= f4 ∧ f4 <= 100 ∧ 60 <= f5 ∧ f5 <= 100 ∧ 60 <= f6 ∧ f6 <= 100) :
+    arenaGate6Bps b1 b2 b3 b4 b5 b6 = -31000 ∧
+    arenaGate6Bps f1 f2 f3 f4 f5 f6 = -27000 := by
+  constructor
+  · unfold arenaGate6Bps
+    have hc1 : (b1 < 0 || b1 > 100 || b2 < 0 || b2 > 100 || b3 < 0 || b3 > 100 ||
+                b4 < 0 || b4 > 100 || b5 < 0 || b5 > 100 || b6 < 0 || b6 > 100) = true := by
+      simp [hneg]
+    simp [hc1]
+  · unfold arenaGate6Bps
+    have hc2 : ¬(f1 < 0 || f1 > 100 || f2 < 0 || f2 > 100 || f3 < 0 || f3 > 100 ||
+                 f4 < 0 || f4 > 100 || f5 < 0 || f5 > 100 || f6 < 0 || f6 > 100) := by simp; omega
+    have hc3 : (f1 < 60 || f2 < 60 || f3 < 60 || f4 < 60 || f5 < 60 || f6 < 60) = true := by
+      have hf1 : f1 < 60 := hf.2.1
+      simp [hf1]
+    simp [hc2, hc3]
+
+#print axioms VA01_delphi_three_markets_insufficient_for_ten
+#print axioms VA02_delphi_pigeonhole_min_four_markets
+#print axioms VA03_delphi_idempotency_key_prevents_retry_slot_burn
+#print axioms VA04_delphi_directional_lock_prevents_self_cancellation
+#print axioms VA05_better_codes_envelope_soundness
+#print axioms VA06_orbit_pencil_codeword_degree_fits_half_domain
+#print axioms VA07_orbit_pencil_strict_monotone_in_fibres
+#print axioms VA08_competition_inference_firewall_fail_closed
+#print axioms VA09_arena_gate6_strict_supermodular_cross_diff
+#print axioms VA10_arena_gate6_fail_closed_out_of_domain_and_below_floor
+
+end DriftWatchVerifierArenaQuotaSoundness

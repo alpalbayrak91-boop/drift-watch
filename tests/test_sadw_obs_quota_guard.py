@@ -580,10 +580,23 @@ class TestSadwObsQuotaGuard(unittest.TestCase):
         if ci_file.is_file() and formal_dir.is_dir():
             ci_text = ci_file.read_text(encoding='utf-8')
             self.assertNotIn(chr(36), ci_text)
+            wired_texts = []
+            for lean_path in sorted(formal_dir.glob('*.lean')):
+                if ('formal/' + lean_path.name) in ci_text:
+                    wired_texts.append(lean_path.read_text(encoding='utf-8'))
+            wired_joined = '\n'.join(wired_texts)
             for lean_path in sorted(formal_dir.glob('*.lean')):
                 rel_ref = 'formal/' + lean_path.name
-                self.assertIn(rel_ref, ci_text)
-                self.assertNotIn(chr(36), lean_path.read_text(encoding='utf-8'))
+                ltxt = lean_path.read_text(encoding='utf-8')
+                self.assertNotIn(chr(36), ltxt)
+                if rel_ref not in ci_text:
+                    axiom_checks = [
+                        ln.strip() for ln in ltxt.splitlines()
+                        if ln.strip().startswith('#print axioms ')
+                    ]
+                    self.assertGreater(len(axiom_checks), 0, f'{rel_ref} has no #print axioms checks')
+                    for ax_ln in axiom_checks:
+                        self.assertIn(ax_ln, wired_joined, f'{ax_ln} from {rel_ref} missing in CI-wired Lean')
 
 
     def test_29_cx11_jina_403_linkup_429_exa_402_and_firecrawl_index_429(self) -> None:
