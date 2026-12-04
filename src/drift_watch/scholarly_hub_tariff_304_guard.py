@@ -124,6 +124,11 @@ def resolve_reset_delta_sec(
     cap = _require_exact_int(cap_sec, "cap_sec")
     if cap <= 0 or raw <= 0:
         return 0
+    if raw >= 1_000_000_000_000:
+        now_ms = 1000 * now
+        if raw <= now_ms:
+            return 0
+        return min((raw - now_ms + 999) // 1000, cap)
     if raw >= EPOCH_RESET_PIVOT_SEC:
         delta = raw - now if raw > now else 0
         return min(delta, cap)
