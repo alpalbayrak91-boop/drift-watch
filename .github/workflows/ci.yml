@@ -86,3 +86,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCoupledResetWhittleSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchPandoraNcDialectSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchBatchCacheRamp2PcrlSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchHazardWhittleRolloverReaperSoundness.lean

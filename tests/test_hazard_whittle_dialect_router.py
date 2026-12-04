@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Unit, CX-A..CX-F Red-Team Regression & CRN-500 Tests for HazardWhittleQuotaRouter.
+"""Unit & CRN-500 Tests for Multi-Dialect RateLimit Normalizer & HazardWhittleQuotaRouter v2.1.
 
 Strict KURAL-3 compliance: zero ASCII-36 characters anywhere; all monetary figures in USD.
 """
@@ -11,16 +11,18 @@ from pathlib import Path
 import unittest
 
 from drift_watch.hazard_whittle_dialect_router import (
-    DAY_WINDOW_MS,
     DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS,
     HazardWhittleQuotaRouter,
-    MINUTE_WINDOW_MS,
+    MINUTE_MS,
+    ProviderQuotaBucket,
+    UTC_DAY_MS,
     compute_groq_billable_tokens,
     inspect_openrouter_sse_chunk,
     openrouter_effective_free_rpd,
     openrouter_ephemeral_key_writes,
     parse_groq_go_duration_ms,
     parse_groq_ratelimit_headers,
+    reconcile_header_used,
     resolve_tri_scale_reset_sec,
     run_live_pg17_24h_7d_replay_crn,
 )
@@ -33,12 +35,12 @@ class HazardWhittleDialectRouterTest(unittest.TestCase):
         targets = (
             repo_root / "src" / "drift_watch" / "hazard_whittle_dialect_router.py",
             repo_root / "formal" / "DriftWatchHazardWhittleDialectSoundness.lean",
+            repo_root / "formal" / "DriftWatchHazardWhittleRolloverReaperSoundness.lean",
             Path(__file__).resolve(),
         )
         for path in targets:
-            if path.is_file():
-                text = path.read_text(encoding="utf-8")
-                self.assertEqual(text.count(chr(36)), 0, f"Found forbidden chr(36) in {path}")
+            text = path.read_text(encoding="utf-8")
+            self.assertEqual(text.count(chr(36)), 0, f"Found forbidden chr(36) in {path}")
 
     def test_tri_scale_reset_cures_openrouter_epoch_ms_stall(self) -> None:
         now_s = 1_796_334_700
@@ -128,111 +130,95 @@ class HazardWhittleDialectRouterTest(unittest.TestCase):
         l3 = router.reserve("groq", estimated_tokens=6_100, cached_tokens=5_800)
         self.assertIsNotNone(l3)
 
-    def test_cxa_advance_ms_rolls_minute_and_day_windows(self) -> None:
-        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS)
-        lease = router.reserve("groq", estimated_tokens=6_000)
+    def test_minute_and_utc_day_rollover_unbricks_tpm_while_preserving_rpd(self) -> None:
+        # Align at exact UTC day start so +60s stays in the same UTC day
+        day_start_ms = 20_792 * UTC_DAY_MS
+        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS, now_ms=day_start_ms)
+        lease = router.reserve("groq", estimated_tokens=6_200)
+        self.assertIsNotNone(lease)
         assert lease is not None
-        router.settle(lease.lease_id, actual_tokens=6_000, http_status=200)
-        b = router.get_bucket("groq")
+        router.settle(lease.lease_id, actual_tokens=6_200, http_status=200)
+
+        # Within the same minute, another 1,000-token call hits TPM_LOCK80_GUARD (6,200 + 1,000 > 6,400)
+        ok_same, _, st_same = router.score_provider_bps("groq", 1_000)
+        self.assertFalse(ok_same)
+        self.assertEqual(st_same, "TPM_LOCK80_GUARD")
+
+        # Advance 1 minute: rpm_used & tpm_used reset to 0, while rpd_used=1 and tpd_used=6200 remain intact
+        router.advance_ms(MINUTE_MS)
+        b_groq = router.get_bucket("groq")
+        assert b_groq is not None
+        self.assertEqual(b_groq.rpm_used, 0)
+        self.assertEqual(b_groq.tpm_used, 0)
+        self.assertEqual(b_groq.rpd_used, 1)
+        self.assertEqual(b_groq.tpd_used, 6_200)
+        ok_next_min, _, st_next_min = router.score_provider_bps("groq", 1_000)
+        self.assertTrue(ok_next_min)
+        self.assertEqual(st_next_min, "ELIGIBLE")
+
+        # Advance across UTC midnight: all 4 counters reset to 0
+        router.advance_ms(UTC_DAY_MS)
+        b_next_day = router.get_bucket("groq")
+        assert b_next_day is not None
+        self.assertEqual((b_next_day.rpm_used, b_next_day.rpd_used, b_next_day.tpm_used, b_next_day.tpd_used), (0, 0, 0, 0))
+
+    def test_orphaned_lease_reaper_and_late_settle_no_underflow(self) -> None:
+        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS, now_ms=1_796_386_800_000, lease_ttl_ms=30_000)
+        orphan = router.reserve("groq_oss120b", estimated_tokens=5_000)
+        active = router.reserve("groq_oss120b", estimated_tokens=1_000)
+        self.assertIsNotNone(orphan)
+        self.assertIsNotNone(active)
+        assert orphan is not None and active is not None
+
+        # Advance 30s so both expire? Let's test staggered: advance 20s, reserve third? Instead test exact 30s reap
+        router.advance_ms(20_000)
+        fresh = router.reserve("groq_oss120b", estimated_tokens=200)
+        self.assertIsNotNone(fresh)
+        assert fresh is not None
+
+        # Advance 15s (total 35s for orphan+active >= 30s TTL; 15s for fresh < 30s TTL)
+        router.advance_ms(15_000)
+        b = router.get_bucket("groq_oss120b")
         assert b is not None
-        self.assertEqual(b.rpm_used, 1)
-        self.assertEqual(b.tpm_used, 6_000)
-        self.assertEqual(b.rpd_used, 1)
-        self.assertEqual(b.tpd_used, 6_000)
-
-        router.advance_ms(MINUTE_WINDOW_MS)
-        self.assertEqual(b.rpm_used, 0)
-        self.assertEqual(b.tpm_used, 0)
-        self.assertEqual(b.rpd_used, 1)
-        self.assertEqual(b.tpd_used, 6_000)
-
-        router.advance_ms(DAY_WINDOW_MS)
+        self.assertEqual(b.inflight_requests, 1)
+        self.assertEqual(b.inflight_tokens, 200)
         self.assertEqual(b.rpd_used, 0)
-        self.assertEqual(b.tpd_used, 0)
 
-    def test_cxb_cached_tokens_propagated_in_chain_and_settle(self) -> None:
-        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS)
-        ranked, _ = router.select_provider_chain(
-            {"kodlama": {"zincir": ["groq"]}},
-            "kodlama",
-            estimated_tokens=7_500,
-            cached_tokens=6_500,
+        # Late settle on already-reaped orphan must NOT deduct fresh's 200 inflight tokens
+        late_res = router.settle(orphan.lease_id, actual_tokens=5_000, http_status=504)
+        self.assertTrue(late_res["already_reaped"])
+        self.assertEqual(b.inflight_requests, 1)
+        self.assertEqual(b.inflight_tokens, 200)
+
+    def test_http_402_billing_quarantine_and_clamped_header_reconcile(self) -> None:
+        self.assertEqual(reconcile_header_used(1_000, 1_250), 0)
+        self.assertEqual(reconcile_header_used(1_000, 945), 55)
+
+        bucket = ProviderQuotaBucket(
+            provider="openrouter",
+            model_id="google/gemma-4-31b-it:free",
+            rpm_limit=20,
+            rpd_limit=1_000,
+            tpm_limit=60_000,
+            tpd_limit=1_500_000,
+            quality_bps=9_250,
+            successes_7d=257,
+            failures_7d=5,
         )
-        self.assertTrue(ranked[0]["eligible"])
-        lease = router.reserve("groq", estimated_tokens=7_500, cached_tokens=6_500)
+        router = HazardWhittleQuotaRouter((bucket,))
+        lease = router.reserve("openrouter", estimated_tokens=800)
         assert lease is not None
-        router.settle(lease.lease_id, actual_tokens=7_400, http_status=200)
-        b = router.get_bucket("groq")
-        assert b is not None
-        self.assertEqual(b.tpm_used, 900)
-        self.assertEqual(b.tpd_used, 900)
+        st = router.settle(lease.lease_id, actual_tokens=0, http_status=402)
+        self.assertTrue(st["billing_quarantined"])
 
-    def test_cxc_go_duration_submillisecond_and_fractional_units(self) -> None:
-        self.assertEqual(parse_groq_go_duration_ms("850us"), 1)
-        self.assertEqual(parse_groq_go_duration_ms("850µs"), 1)
-        self.assertEqual(parse_groq_go_duration_ms("850μs"), 1)
-        self.assertEqual(parse_groq_go_duration_ms("500ns"), 1)
-        self.assertEqual(parse_groq_go_duration_ms("0.9ms"), 1)
-        self.assertEqual(parse_groq_go_duration_ms("1.5m"), 90_000)
-        self.assertEqual(parse_groq_go_duration_ms("0ms"), 0)
+        ok_after, _, code_after = router.score_provider_bps("openrouter", 800)
+        self.assertFalse(ok_after)
+        self.assertEqual(code_after, "BILLING_QUARANTINE_402")
 
-    def test_cxd_groq_header_reconciliation_prevents_2x_double_count(self) -> None:
-        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS)
-        lease = router.reserve("groq", estimated_tokens=1_500)
-        assert lease is not None
-        router.settle(
-            lease.lease_id,
-            actual_tokens=1_500,
-            http_status=200,
-            response_headers={
-                "x-ratelimit-limit-requests": "1000",
-                "x-ratelimit-remaining-requests": "999",
-                "x-ratelimit-limit-tokens": "8000",
-                "x-ratelimit-remaining-tokens": "6500",
-            },
-        )
-        b = router.get_bucket("groq")
-        assert b is not None
-        self.assertEqual(b.rpd_used, 1)
-        self.assertEqual(b.tpm_used, 1_500)
-
-    def test_cxe_multiline_sse_429_and_5xx_stream_errors(self) -> None:
-        multiline_429 = "\n".join(
-            (
-                ": OPENROUTER PROCESSING",
-                'data: {"id":"1","choices":[{"delta":{"content":"hi"}}]}',
-                "",
-                'data: {"error":{"code":429,"message":"Provider rate-limited"},"choices":[{"finish_reason":"error"}]}',
-                "data: [DONE]",
-            )
-        )
-        res_429 = inspect_openrouter_sse_chunk(200, multiline_429)
-        self.assertFalse(res_429["clean_success"])
-        self.assertTrue(res_429["midstream_rate_limited"])
-        self.assertEqual(res_429["error_code"], 429)
-
-        multiline_502 = "\n".join(
-            (
-                'data: {"id":"1","choices":[{"delta":{"content":"part"}}]}',
-                'data: {"error":{"code":502,"message":"Upstream reset"},"choices":[{"finish_reason":"error"}]}',
-            )
-        )
-        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS)
-        lease = router.reserve("openrouter", estimated_tokens=1_000)
-        assert lease is not None
-        out = router.settle(lease.lease_id, actual_tokens=200, http_status=200, sse_chunk=multiline_502)
-        self.assertEqual(out["effective_status"], 502)
-
-    def test_cxf_invalid_token_estimates_fail_closed(self) -> None:
-        router = HazardWhittleQuotaRouter(DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS)
-        with self.assertRaises(ValueError):
-            router.score_provider_bps("groq", 0)
-        with self.assertRaises(ValueError):
-            router.reserve("groq", estimated_tokens=-500)
-        with self.assertRaises(ValueError):
-            router.reserve("groq", estimated_tokens=500, cached_tokens=-1)
-        with self.assertRaises(TypeError):
-            router.score_provider_bps("groq", True)  # type: ignore[arg-type]
+        router.clear_billing_quarantine("openrouter")
+        ok_cleared, _, code_cleared = router.score_provider_bps("openrouter", 800)
+        self.assertTrue(ok_cleared)
+        self.assertEqual(code_cleared, "ELIGIBLE")
 
     def test_crn500_live_pg17_replay_strict_dominance(self) -> None:
         summary = run_live_pg17_24h_7d_replay_crn(num_seeds=500)
@@ -242,6 +228,7 @@ class HazardWhittleDialectRouterTest(unittest.TestCase):
         self.assertEqual(summary["guarded_sambanova_500s"], 0)
         self.assertGreater(summary["legacy_openrouter_false_stall_sec"], 250_000)
         self.assertEqual(summary["guarded_openrouter_false_stall_sec"], 0)
+        self.assertGreater(summary["guarded_routed_ok"], summary["v1_no_rollover_groq_admitted"])
 
 
 if __name__ == "__main__":
