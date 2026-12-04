@@ -33,6 +33,7 @@ DEFAULT_OVERFLOW_THRESHOLD_BPS: Final[int] = 3_000  # 30.00%
 DEFAULT_OVERFLOW_MIN_SAMPLES: Final[int] = 10
 OPENROUTER_FREE_SHARED_RPM_CAP: Final[int] = 20
 OPENROUTER_FEE_ABSORBED_MICRO_USD: Final[int] = 9_000_000  # 9.00 USD
+OPENROUTER_OFFICIAL_UNLOCK_MICRO_USD: Final[int] = 10_000_000  # 10.00 USD (docs/api_reference/limits)
 
 
 def _strict_nonneg_int(val: int, name: str) -> int:
@@ -41,10 +42,17 @@ def _strict_nonneg_int(val: int, name: str) -> int:
     return val
 
 
-def openrouter_shared_free_rpd_cap(all_time_credits_micro_usd: int) -> int:
-    """Return OpenRouter account-wide `:free` RPD cap (1,000 at >= 9.00 USD, else 50)."""
+def openrouter_shared_free_rpd_cap(
+    all_time_credits_micro_usd: int,
+    *,
+    strict_nominal_credits: bool = False,
+) -> int:
+    """Return OpenRouter account-wide `:free` RPD cap (1,000 at >= 9/10 USD, else 50)."""
     credits = _strict_nonneg_int(all_time_credits_micro_usd, "all_time_credits_micro_usd")
-    return 1_000 if credits >= OPENROUTER_FEE_ABSORBED_MICRO_USD else 50
+    if type(strict_nominal_credits) is not bool:
+        raise TypeError("strict_nominal_credits must be strict bool")
+    pivot = OPENROUTER_OFFICIAL_UNLOCK_MICRO_USD if strict_nominal_credits else OPENROUTER_FEE_ABSORBED_MICRO_USD
+    return 1_000 if credits >= pivot else 50
 
 
 @dataclass(frozen=True)

@@ -28,6 +28,7 @@ import random
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
+from .openrouter_substitution_overflow_guard import openrouter_shared_free_rpd_cap
 from .firecrawl_v2_serp_wa_guard import (
     FIRECRAWL_AGENT_FREE_DAILY_RUNS,
     FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS,
@@ -71,6 +72,7 @@ class SorChainReconcileDecision:
     groq_qwen_demoted_24h: bool
     busy_backoff_total_sec: int
     busy_budget_isolated: bool
+    effective_openrouter_free_rpd: int = 50
 
 
 def _strict_nonneg_int(value: object, name: str) -> int:
@@ -118,21 +120,24 @@ def compute_v2_scrape_json_security_credits(
     lockdown: bool = False,
     check_prompt_injection: bool = False,
     redact_pii: bool = False,
+    zero_data_retention: bool = False,
 ) -> int:
-    """Computes exact `/v2/scrape` credits including `+4` per JSON/security addon."""
+    """Computes exact `/v2/scrape` credits including `+4` per JSON/security addon and `+1` for Enterprise ZDR."""
     p = _strict_pos_int(pages, "pages")
     for fname, fval in (
         ("json_mode", json_mode),
         ("lockdown", lockdown),
         ("check_prompt_injection", check_prompt_injection),
         ("redact_pii", redact_pii),
+        ("zero_data_retention", zero_data_retention),
     ):
         if type(fval) is not bool:
             raise TypeError(f"{fname} must be strict bool")
     addons = (1 if json_mode else 0) + (1 if lockdown else 0) + (
         1 if check_prompt_injection else 0
     ) + (1 if redact_pii else 0)
-    return p * (1 + 4 * addons)
+    zdr_surcharge = 1 if zero_data_retention else 0
+    return p * (1 + 4 * addons + zdr_surcharge)
 
 
 def plan_firecrawl_extract_cutover(
@@ -147,7 +152,7 @@ def plan_firecrawl_extract_cutover(
     t_rem_slices: int = 12,
     requested_agent_max_credits: int = 100,
     agent_daily_runs_used: Optional[int] = None,
-    zero_data_retention: bool = True,
+    zero_data_retention: bool = False,
     lockdown: bool = False,
     check_prompt_injection: bool = False,
     redact_pii: bool = False,
@@ -236,6 +241,7 @@ def plan_firecrawl_extract_cutover(
             lockdown=lockdown,
             check_prompt_injection=check_prompt_injection,
             redact_pii=redact_pii,
+            zero_data_retention=zero_data_retention,
         )
         json_fmt: Dict[str, Any] = {"type": "json"}
         if schema is not None:
@@ -245,8 +251,9 @@ def plan_firecrawl_extract_cutover(
         payload: Dict[str, Any] = {
             "url": target_url,
             "formats": [json_fmt],
-            "zeroDataRetention": zero_data_retention,
         }
+        if zero_data_retention:
+            payload["zeroDataRetention"] = True
         if lockdown:
             payload["lockdown"] = True
         if check_prompt_injection:
@@ -296,8 +303,9 @@ def plan_firecrawl_extract_cutover(
     )
     agent_payload: Dict[str, Any] = {
         "maxCredits": clamped_cap,
-        "zeroDataRetention": zero_data_retention,
     }
+    if zero_data_retention:
+        agent_payload["zeroDataRetention"] = True
     if normalized_urls:
         agent_payload["urls"] = normalized_urls
     if prompt is not None:
@@ -358,6 +366,8 @@ def reconcile_legacy_sor_open_chain(
     busy_base_backoff_sec: int = 20,
     max_wait_sec: int = 180,
     model_generation_timeout_sec: int = 240,
+    all_time_credits_micro_usd: int = 0,
+    strict_nominal_credits: bool = False,
 ) -> SorChainReconcileDecision:
     """Audits and repairs `dunyalab/tools/sor.py` & `ai_router.py` v2.2/v2.3 open chain."""
     s24 = _strict_nonneg_int(groq_qwen_success_24h, "groq_qwen_success_24h")
@@ -367,8 +377,16 @@ def reconcile_legacy_sor_open_chain(
     b_step = _strict_pos_int(busy_base_backoff_sec, "busy_base_backoff_sec")
     m_wait = _strict_pos_int(max_wait_sec, "max_wait_sec")
     gen_to = _strict_pos_int(model_generation_timeout_sec, "model_generation_timeout_sec")
-    if type(high_rigor_task) is not bool or type(zero_card_strict) is not bool:
+    if (
+        type(high_rigor_task) is not bool
+        or type(zero_card_strict) is not bool
+        or type(strict_nominal_credits) is not bool
+    ):
         raise TypeError("boolean flags must be strict bool")
+    eff_or_rpd = openrouter_shared_free_rpd_cap(
+        all_time_credits_micro_usd,
+        strict_nominal_credits=strict_nominal_credits,
+    )
 
     removed_providers: List[str] = []
     filtered_chain: List[str] = []
@@ -406,6 +424,8 @@ def reconcile_legacy_sor_open_chain(
 
     or_flags: Dict[str, Any] = {
         "shared_free_pool_rpm": 20,
+        "effective_free_rpd": eff_or_rpd,
+        "strip_models_fallback_array": high_rigor_task,
         "provider": {"allow_fallbacks": (not high_rigor_task)},
     }
     backoff_total = b_step + 2 * b_step + 4 * b_step
@@ -420,6 +440,7 @@ def reconcile_legacy_sor_open_chain(
         groq_qwen_demoted_24h=qwen_demoted,
         busy_backoff_total_sec=backoff_total,
         busy_budget_isolated=budget_isolated,
+        effective_openrouter_free_rpd=eff_or_rpd,
     )
 
 
@@ -505,3 +526,58 @@ def run_crn500_extract_cutover_and_sor_chain_ablation(seeds: int = 500) -> Dict[
         "legacy_silent_substitution_events": legacy_silent_sub,
         "repaired_silent_substitution_events": repaired_silent_sub,
     }
+
+OPENROUTER_WILDCARD_ROUTERS: FrozenSet[str] = frozenset({"openrouter/auto", "openrouter/free"})
+
+
+def sanitize_openrouter_chat_payload(
+    payload: Mapping[str, Any],
+    *,
+    high_rigor_task: bool = True,
+) -> Dict[str, Any]:
+    """Return a non-mutating copy of an OpenRouter `/chat/completions` payload.
+
+    Closes the `sor.py` silent-substitution root cause (`38/38 = 100.00%` in PG17
+    `quota_ledger`), where passing `models: [m1, m2, m3]` triggers model-level
+    fallback even when `provider.allow_fallbacks` is set to `False`.
+    """
+    if not isinstance(payload, Mapping):
+        raise TypeError("payload must be a Mapping")
+    if type(high_rigor_task) is not bool:
+        raise TypeError("high_rigor_task must be strict bool")
+
+    out: Dict[str, Any] = dict(payload)
+    raw_model = str(out.get("model") or "").strip()
+    raw_models = out.get("models")
+    candidate_list: List[str] = []
+    if isinstance(raw_models, Sequence) and not isinstance(raw_models, (str, bytes)):
+        for item in raw_models:
+            if isinstance(item, str) and item.strip():
+                candidate_list.append(item.strip())
+
+    if not raw_model and candidate_list:
+        raw_model = candidate_list[0]
+        out["model"] = raw_model
+
+    if not raw_model:
+        raise ValueError("OPENROUTER_MODEL_REQUIRED")
+
+    if high_rigor_task:
+        if raw_model.lower() in OPENROUTER_WILDCARD_ROUTERS:
+            # Promote first non-wildcard candidate if available, else fail closed
+            concrete = next(
+                (c for c in candidate_list if c.lower() not in OPENROUTER_WILDCARD_ROUTERS),
+                "",
+            )
+            if not concrete:
+                raise ValueError("HIGH_RIGOR_WILDCARD_ROUTER_FORBIDDEN")
+            raw_model = concrete
+        out["model"] = raw_model
+        out.pop("models", None)
+        out.pop("fallbacks", None)
+        out.pop("route", None)
+        prev_prov = out.get("provider")
+        prov_copy: Dict[str, Any] = dict(prev_prov) if isinstance(prev_prov, Mapping) else {}
+        prov_copy["allow_fallbacks"] = False
+        out["provider"] = prov_copy
+    return out
