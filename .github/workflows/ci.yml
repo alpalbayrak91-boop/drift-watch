@@ -80,3 +80,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchVoyage4EscrowBreakerSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchInferenceQuotaWhittleV2Soundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchScholarlyHubTariff304Soundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchHazardWhittleDialectSoundness.lean
