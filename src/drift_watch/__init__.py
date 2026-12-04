@@ -755,3 +755,48 @@ __all__.extend([
     "resolve_tri_scale_reset_sec",
     "run_live_pg17_24h_7d_replay_crn",
 ])
+
+from .firecrawl_v2_serp_wa_guard import (
+    FIRECRAWL_AGENT_FREE_DAILY_RUNS,
+    FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS,
+    normalize_firecrawl_endpoint_path,
+)
+from .gemini4_argon_dec15_redirect_guard import (
+    CARBON_STD_CACHED_MICRO_USD_PER_1M,
+    CARBON_STD_INPUT_MICRO_USD_PER_1M,
+    CARBON_STD_OUTPUT_MICRO_USD_PER_1M,
+    GEMINI_ARGON_DEC15_REDIRECT_EPOCH_UTC,
+    GEMINI_DEC03_SYSTEM_INPUT_EPOCH_UTC,
+    GEMINI_NOV30_INTRO_END_EPOCH_UTC,
+    NEON_STD_CACHED_MICRO_USD_PER_1M,
+    NEON_STD_INPUT_MICRO_USD_PER_1M,
+    NEON_STD_OUTPUT_MICRO_USD_PER_1M,
+    GeminiRedirectGuardDecision,
+    SystemInputCacheAudit,
+    compute_gemini4_standard_cost_micro_usd,
+    evaluate_gemini_dec2026_model_route,
+    evaluate_interactions_system_input_cache_savings,
+    gemini4_dec15_redirect_zero_cash_gate_bps,
+    run_crn500_gemini4_dec15_redirect_ablation,
+)
+__all__.extend([
+    "FIRECRAWL_AGENT_FREE_DAILY_RUNS",
+    "FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS",
+    "normalize_firecrawl_endpoint_path",
+    "CARBON_STD_CACHED_MICRO_USD_PER_1M",
+    "CARBON_STD_INPUT_MICRO_USD_PER_1M",
+    "CARBON_STD_OUTPUT_MICRO_USD_PER_1M",
+    "GEMINI_ARGON_DEC15_REDIRECT_EPOCH_UTC",
+    "GEMINI_DEC03_SYSTEM_INPUT_EPOCH_UTC",
+    "GEMINI_NOV30_INTRO_END_EPOCH_UTC",
+    "NEON_STD_CACHED_MICRO_USD_PER_1M",
+    "NEON_STD_INPUT_MICRO_USD_PER_1M",
+    "NEON_STD_OUTPUT_MICRO_USD_PER_1M",
+    "GeminiRedirectGuardDecision",
+    "SystemInputCacheAudit",
+    "compute_gemini4_standard_cost_micro_usd",
+    "evaluate_gemini_dec2026_model_route",
+    "evaluate_interactions_system_input_cache_savings",
+    "gemini4_dec15_redirect_zero_cash_gate_bps",
+    "run_crn500_gemini4_dec15_redirect_ablation",
+])
