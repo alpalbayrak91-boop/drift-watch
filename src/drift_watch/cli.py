@@ -10,6 +10,10 @@ import pathlib
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from .firecrawl_extract_cutover_and_sor_chain_guard import (
+    plan_firecrawl_extract_cutover,
+    reconcile_legacy_sor_open_chain,
+)
 from .merkle_transparency import Rfc6962MerkleAccumulator, verify_transparency_receipt
 from .sequential_cusum import CorroboratedDriftMonitor
 
@@ -276,6 +280,73 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+
+
+def _cmd_plan_firecrawl_cutover(args: argparse.Namespace) -> int:
+    try:
+        plan = plan_firecrawl_extract_cutover(
+            urls=list(args.url or []),
+            prompt=args.prompt,
+            enable_web_search=bool(args.enable_web_search),
+            proposed_target_endpoint=args.proposed_endpoint,
+            used_credits=int(args.used_credits),
+            t_rem_slices=int(args.t_rem_slices),
+            requested_agent_max_credits=int(args.max_credits),
+            agent_daily_runs_used=args.agent_daily_runs_used,
+            zero_data_retention=bool(args.zero_data_retention),
+            lockdown=bool(args.lockdown),
+            check_prompt_injection=bool(args.check_prompt_injection),
+            redact_pii=bool(args.redact_pii),
+        )
+    except Exception as exc:
+        sys.stderr.write(f"Cutover planning error: {exc}\n")
+        return 2
+
+    out = {
+        "allowed": plan.allowed,
+        "target_endpoint": plan.target_endpoint,
+        "reason_code": plan.reason_code,
+        "billed_credits": plan.billed_credits,
+        "clamped_max_credits": plan.clamped_max_credits,
+        "dynamic_reserve": plan.dynamic_reserve,
+        "usable_lock80_after": plan.usable_lock80_after,
+        "payload": plan.payload,
+    }
+    sys.stdout.write(json.dumps(out, indent=2, ensure_ascii=True) + "\n")
+    return 0 if plan.allowed else 1
+
+
+def _cmd_reconcile_open_chain(args: argparse.Namespace) -> int:
+    try:
+        dec = reconcile_legacy_sor_open_chain(
+            groq_qwen_success_24h=int(args.groq_qwen_ok_24h),
+            groq_qwen_quota_fail_24h=int(args.groq_qwen_fail_24h),
+            sambanova_http_fail_24h=int(args.sambanova_fail_24h),
+            sambanova_success_24h=int(args.sambanova_ok_24h),
+            high_rigor_task=bool(args.high_rigor),
+            zero_card_strict=bool(args.zero_card_strict),
+            all_time_credits_micro_usd=int(args.all_time_credits_micro_usd),
+            strict_nominal_credits=bool(args.strict_nominal_credits),
+        )
+    except Exception as exc:
+        sys.stderr.write(f"Open-chain reconciliation error: {exc}\n")
+        return 2
+
+    out = {
+        "repaired_chain": list(dec.repaired_chain),
+        "groq_models": list(dec.groq_models),
+        "openrouter_payload_flags": dec.openrouter_payload_flags,
+        "removed_providers": list(dec.removed_providers),
+        "removed_models": list(dec.removed_models),
+        "groq_qwen_demoted_24h": dec.groq_qwen_demoted_24h,
+        "busy_backoff_total_sec": dec.busy_backoff_total_sec,
+        "busy_budget_isolated": dec.busy_budget_isolated,
+        "effective_openrouter_free_rpd": dec.effective_openrouter_free_rpd,
+    }
+    sys.stdout.write(json.dumps(out, indent=2, ensure_ascii=True) + "\n")
+    return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="drift-watch",
@@ -301,6 +372,38 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--expected-root", default=None, help="Optional expected 64-hex SHA-256 Merkle root")
     p_ver.add_argument("--expected-tree-size", type=int, default=None, help="Optional expected Merkle tree size")
     p_ver.set_defaults(func=_cmd_verify_receipt)
+
+    p_fc = sub.add_parser(
+        "plan-firecrawl-cutover",
+        help="Plan post-2026-12-10 Firecrawl /extract & /v1/* cutover to /v2/scrape JSON or /v2/agent",
+    )
+    p_fc.add_argument("--url", action="append", default=[], help="Target URL (repeatable; supports * wildcard)")
+    p_fc.add_argument("--prompt", default=None, help="Extraction prompt")
+    p_fc.add_argument("--proposed-endpoint", default=None, help="Optional proposed target endpoint to validate")
+    p_fc.add_argument("--used-credits", type=int, default=0, help="Already used Lock-80 credits")
+    p_fc.add_argument("--t-rem-slices", type=int, default=12, help="Remaining Whittle horizon slices")
+    p_fc.add_argument("--max-credits", type=int, default=100, help="Requested /v2/agent maxCredits ceiling")
+    p_fc.add_argument("--agent-daily-runs-used", type=int, default=None, help="Daily /v2/agent runs already used")
+    p_fc.add_argument("--enable-web-search", action=argparse.BooleanOptionalAction, default=False)
+    p_fc.add_argument("--zero-data-retention", action=argparse.BooleanOptionalAction, default=False)
+    p_fc.add_argument("--lockdown", action=argparse.BooleanOptionalAction, default=False)
+    p_fc.add_argument("--check-prompt-injection", action=argparse.BooleanOptionalAction, default=False)
+    p_fc.add_argument("--redact-pii", action=argparse.BooleanOptionalAction, default=False)
+    p_fc.set_defaults(func=_cmd_plan_firecrawl_cutover)
+
+    p_chain = sub.add_parser(
+        "reconcile-open-chain",
+        help="Reconcile legacy sor.py / ai_router.py open LLM chain against 24h 429 & OpenRouter rules",
+    )
+    p_chain.add_argument("--groq-qwen-ok-24h", type=int, default=27)
+    p_chain.add_argument("--groq-qwen-fail-24h", type=int, default=14)
+    p_chain.add_argument("--sambanova-fail-24h", type=int, default=2)
+    p_chain.add_argument("--sambanova-ok-24h", type=int, default=0)
+    p_chain.add_argument("--all-time-credits-micro-usd", type=int, default=0)
+    p_chain.add_argument("--high-rigor", action=argparse.BooleanOptionalAction, default=True)
+    p_chain.add_argument("--zero-card-strict", action=argparse.BooleanOptionalAction, default=True)
+    p_chain.add_argument("--strict-nominal-credits", action=argparse.BooleanOptionalAction, default=False)
+    p_chain.set_defaults(func=_cmd_reconcile_open_chain)
 
     return parser
 

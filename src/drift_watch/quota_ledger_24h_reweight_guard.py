@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .openrouter_substitution_overflow_guard import openrouter_shared_free_rpd_cap
+
 PENALTY_24H_CLIFF_BPS: int = 4500
 MIN_24H_SAMPLE_FOR_CLIFF: int = 10
 
@@ -127,27 +129,56 @@ def load_windows_with_pg17_fallback(
     mode = resolve_pg17_quota_source(reg_val)
 
     if mode == "kota_durum_table":
-        cur.execute(
-            """
-            SELECT provider, quality_bps, rpd_limit, rpd_used, successes_7d, failures_7d, billing_quarantined
-            FROM public.alplab_konu5_kota_durum
-            ORDER BY provider
-            """
-        )
+        rows = None
+        try:
+            cur.execute("SAVEPOINT dw_kota_durum_11col")
+            cur.execute(
+                """
+                SELECT provider, quality_bps, rpd_limit, rpd_used, successes_7d, failures_7d, billing_quarantined,
+                       successes_24h, quota_429_24h, all_time_credits_micro_usd, model_id
+                FROM public.alplab_konu5_kota_durum
+                ORDER BY provider
+                """
+            )
+            rows = cur.fetchall()
+            cur.execute("RELEASE SAVEPOINT dw_kota_durum_11col")
+        except Exception:
+            try:
+                cur.execute("ROLLBACK TO SAVEPOINT dw_kota_durum_11col")
+            except Exception:
+                pass
+            cur.execute(
+                """
+                SELECT provider, quality_bps, rpd_limit, rpd_used, successes_7d, failures_7d, billing_quarantined
+                FROM public.alplab_konu5_kota_durum
+                ORDER BY provider
+                """
+            )
+            rows = cur.fetchall()
         out: List[ProviderLedgerWindow] = []
-        for r in cur.fetchall():
-            lim = max(1, int(r[2]))
-            used = max(0, int(r[3]))
+        for r in rows:
+            prov_name = str(r[0])
+            raw_lim = 1 if r[2] is None else int(r[2])
+            lim = max(1, raw_lim)
+            if len(r) >= 10 and r[9] is not None and prov_name == "openrouter":
+                model_tag = str(r[10]) if (len(r) >= 11 and r[10] is not None) else ":free"
+                if model_tag.endswith(":free"):
+                    lim = max(1, min(lim, openrouter_shared_free_rpd_cap(max(0, int(r[9])))))
+            used = max(0, 0 if r[3] is None else int(r[3]))
             hr_bps = max(0, ((lim - min(lim, used)) * 10000) // lim)
+            s7 = 0 if r[4] is None else int(r[4])
+            f7 = 0 if r[5] is None else int(r[5])
+            s24 = int(r[7]) if (len(r) >= 9 and r[7] is not None) else s7
+            f24 = int(r[8]) if (len(r) >= 9 and r[8] is not None) else f7
             out.append(
                 ProviderLedgerWindow(
-                    provider=str(r[0]),
-                    quality_bps=int(r[1]),
+                    provider=prov_name,
+                    quality_bps=0 if r[1] is None else int(r[1]),
                     headroom_bps=hr_bps,
-                    successes_24h=int(r[4]),
-                    failures_24h=int(r[5]),
-                    successes_7d=int(r[4]),
-                    failures_7d=int(r[5]),
+                    successes_24h=s24,
+                    failures_24h=f24,
+                    successes_7d=s7,
+                    failures_7d=f7,
                     billing_quarantined=bool(r[6]),
                 )
             )

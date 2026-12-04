@@ -492,6 +492,7 @@ from .openrouter_substitution_overflow_guard import (
     DEFAULT_OVERFLOW_THRESHOLD_BPS,
     OPENROUTER_FEE_ABSORBED_MICRO_USD,
     OPENROUTER_FREE_SHARED_RPM_CAP,
+    OPENROUTER_OFFICIAL_UNLOCK_MICRO_USD,
     Overflow24hDecision,
     SharedFreePoolAdmission,
     SubstitutionPinDecision,
@@ -515,6 +516,7 @@ from .firecrawl_extract_cutover_and_sor_chain_guard import (
     plan_firecrawl_extract_cutover,
     reconcile_legacy_sor_open_chain,
     run_crn500_extract_cutover_and_sor_chain_ablation,
+    sanitize_openrouter_chat_payload,
 )
 
 __all__ = [
@@ -950,6 +952,7 @@ __all__ = [
     "DEFAULT_OVERFLOW_MIN_SAMPLES",
     "DEFAULT_OVERFLOW_THRESHOLD_BPS",
     "OPENROUTER_FEE_ABSORBED_MICRO_USD",
+    "OPENROUTER_OFFICIAL_UNLOCK_MICRO_USD",
     "OPENROUTER_FREE_SHARED_RPM_CAP",
     "Overflow24hDecision",
     "SharedFreePoolAdmission",
@@ -971,4 +974,5 @@ __all__ = [
     "plan_firecrawl_extract_cutover",
     "reconcile_legacy_sor_open_chain",
     "run_crn500_extract_cutover_and_sor_chain_ablation",
+    "sanitize_openrouter_chat_payload",
 ]

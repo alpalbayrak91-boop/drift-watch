@@ -500,4 +500,124 @@ by
 #print axioms E09_removing_dead_prepaid_arm_saves_roundtrips
 #print axioms E10_cutover_readiness_gate_supermodular
 
+
+/-
+  EXTENSION M01..M06 (PR #27: 24h vs 7d Column Separation, Zero-Cash 50 RPD Cap,
+  Enterprise ZDR +1 Surcharge, and OpenRouter Models-Array Fallback Stripping):
+  * WHAT IS PROVED (6 universally quantified symbolic theorems M01..M06, zero decide, zero sorryAx):
+    - M01: Whenever 24h error rate exceeds 30% (10 + s24 + f24, 3*(s24+f24) < 10*f24) while 7d
+      cumulative rate is <= 30% (10*f7 <= 3*(s7+f7)), reading dedicated 24h columns triggers
+      triggers24hCliff s24 f24 = true whereas copying 7d columns yields false (7d inertia masking).
+    - M02: For any zero-cash / sub-threshold account (credits < 9000000 micro-USD), OpenRouter
+      shared :free RPD cap is 50 rather than 1000 (preventing 950 phantom daily admissions, 20x ratio).
+    - M03: Enabling Enterprise Zero Data Retention (zdr = true) on /v2/scrape increases credit burn
+      by exactly pages (1 credit/page additive surcharge) across all positive page counts and flags.
+    - M04: Stripping multi-element `models` fallback arrays (k >= 1) and pinning allowFallbacks=false
+      strictly collapses candidate model execution cardinality from 1 + k down to 1.
+    - M05: Strict nominal 10-credit unlock (credits >= 10000000) implies fee-absorbed unlock
+      (credits >= 9000000), while zero-cash (credits = 0) yields 50 RPD under both policies.
+    - M06: On /v2/scrape JSON+lockdown mode, cache miss bills 1 * pages whereas cache hit bills
+      9 * pages, conserving exactly 8 * pages credits on miss.
+  * WHAT IS NOT PROVED:
+    - Live PostgreSQL wire transport and external HTTP availability are runtime properties.
+-/
+
+def openrouterRpdFeeAbsorbed (creditsMicroUsd : Nat) : Nat :=
+  if 9000000 ≤ creditsMicroUsd then 1000 else 50
+
+def openrouterRpdNominal10 (creditsMicroUsd : Nat) : Nat :=
+  if 10000000 ≤ creditsMicroUsd then 1000 else 50
+
+def v2ScrapeCreditsWithZdr (pages : Nat) (jsonMode lockdown checkPi redactPii zdr : Bool) : Nat :=
+  let a1 := if jsonMode then 1 else 0
+  let a2 := if lockdown then 1 else 0
+  let a3 := if checkPi then 1 else 0
+  let a4 := if redactPii then 1 else 0
+  let z := if zdr then 1 else 0
+  pages * (1 + 4 * (a1 + a2 + a3 + a4) + z)
+
+def candidateModelCardinality (strippedHighRigor : Bool) (extraFallbackModels : Nat) : Nat :=
+  if strippedHighRigor then 1 else 1 + extraFallbackModels
+
+theorem M01_kota_durum_24h_column_separation_prevents_7d_masking
+    (s24 f24 s7 f7 : Nat)
+    (hmin24 : 10 ≤ s24 + f24)
+    (hburst24 : 3 * (s24 + f24) < 10 * f24)
+    (hbenign7 : 10 * f7 ≤ 3 * (s7 + f7)) :
+    triggers24hCliff s24 f24 = true ∧ triggers24hCliff s7 f7 = false :=
+by
+  unfold triggers24hCliff
+  constructor
+  · simp [Bool.and_eq_true, decide_eq_true_eq]
+    omega
+  · simp [decide_eq_false_iff_not]
+    omega
+
+theorem M02_zero_cash_openrouter_50_rpd_vs_1000_inflation
+    (credits : Nat)
+    (hsub : credits < 9000000) :
+    openrouterRpdFeeAbsorbed credits = 50 ∧
+    1000 - openrouterRpdFeeAbsorbed credits = 950 ∧
+    20 * openrouterRpdFeeAbsorbed credits = 1000 :=
+by
+  unfold openrouterRpdFeeAbsorbed
+  have hnot : ¬ (9000000 ≤ credits) := by omega
+  simp [hnot]
+
+theorem M03_zdr_enterprise_surcharge_additive_per_page
+    (pages : Nat) (j l c r : Bool)
+    (hp : 1 ≤ pages) :
+    v2ScrapeCreditsWithZdr pages j l c r true =
+      v2ScrapeCreditsWithZdr pages j l c r false + pages ∧
+    v2ScrapeCreditsWithZdr pages j l c r false <
+      v2ScrapeCreditsWithZdr pages j l c r true :=
+by
+  unfold v2ScrapeCreditsWithZdr
+  simp
+  have hmul : pages * (1 + 4 * ((if j = true then 1 else 0) + (if l = true then 1 else 0) +
+      (if c = true then 1 else 0) + (if r = true then 1 else 0)) + 1) =
+    pages * (1 + 4 * ((if j = true then 1 else 0) + (if l = true then 1 else 0) +
+      (if c = true then 1 else 0) + (if r = true then 1 else 0))) + pages := by
+    rw [Nat.mul_add, Nat.mul_one]
+  omega
+
+theorem M04_models_array_stripping_eliminates_model_level_fallback
+    (k : Nat) (hk : 1 ≤ k) :
+    candidateModelCardinality true k = 1 ∧
+    candidateModelCardinality true k < candidateModelCardinality false k :=
+by
+  unfold candidateModelCardinality
+  simp
+  omega
+
+theorem M05_nominal_10_vs_fee_absorbed_9_credit_monotonicity
+    (credits : Nat) :
+    openrouterRpdNominal10 credits ≤ openrouterRpdFeeAbsorbed credits ∧
+    openrouterRpdNominal10 0 = 50 ∧
+    openrouterRpdFeeAbsorbed 0 = 50 :=
+by
+  unfold openrouterRpdNominal10 openrouterRpdFeeAbsorbed
+  by_cases h10 : 10000000 ≤ credits
+  · have h9 : 9000000 ≤ credits := by omega
+    simp [h10, h9]
+  · by_cases h9 : 9000000 ≤ credits
+    · simp [h10, h9]
+    · simp [h10, h9]
+
+theorem M06_lockdown_cache_miss_vs_hit_credit_conservation
+    (pages : Nat) (hp : 1 ≤ pages) :
+    v2ScrapeCreditsWithZdr pages true true false false false = 9 * pages ∧
+    v2ScrapeCreditsWithZdr pages true true false false false - pages = 8 * pages :=
+by
+  unfold v2ScrapeCreditsWithZdr
+  simp
+  omega
+
+#print axioms M01_kota_durum_24h_column_separation_prevents_7d_masking
+#print axioms M02_zero_cash_openrouter_50_rpd_vs_1000_inflation
+#print axioms M03_zdr_enterprise_surcharge_additive_per_page
+#print axioms M04_models_array_stripping_eliminates_model_level_fallback
+#print axioms M05_nominal_10_vs_fee_absorbed_9_credit_monotonicity
+#print axioms M06_lockdown_cache_miss_vs_hit_credit_conservation
+
 end DriftWatchFirecrawlExtractCutoverAndSorChain
