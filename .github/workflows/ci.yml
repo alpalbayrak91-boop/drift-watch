@@ -84,3 +84,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchGemini4ArgonDec15Soundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCoupledAgenticSearchJan2027Soundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCoupledResetWhittleSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchPandoraNcDialectSoundness.lean
