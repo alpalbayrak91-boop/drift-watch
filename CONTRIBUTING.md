@@ -21,9 +21,7 @@ python3 bench/driftbench_50/run_driftbench_50.py
 Optional Lean 4 formal kernel verification:
 
 ```bash
-for f in formal/*.lean; do
-  lean --trust=0 -DwarningAsError=true "$f"
-done
+find formal -name '*.lean' -exec lean --trust=0 -DwarningAsError=true {} +
 ```
 
 ## 3. Repository Hygiene and Pull Request Discipline
