@@ -4,37 +4,19 @@ SPDX-License-Identifier: MIT
 
 DriftWatchHazardWhittleRolloverReaperSoundness.lean
 
-NE KANITLAR / WHAT THIS FILE PROVES (10 Evrensel Nat/Bool Teoremi, 0 sorryAx, 0 Classical.choice):
-1. `legacy_no_rollover_permanent_brick_vs_v2_recovery`: Evrensel olarak `rpmLimit <= st.rpmUsed` ve `1 <= rpmLimit`
-   iken pencere sifirlamasi olmayan v1 yonlendirici tum gelecek `nowMs` anlarinda `false` donerek saglayiciyi kalici
-   olarak kilitler; v2 `rolloverFourAxis` ise `st.minEpoch < nowMs / 60000` oldugunda `inflightReq = 0` altinda
-   dakikalik ekseni sifirlayip kabul yetenegini geri kazandirir.
-2. `minute_rollover_preserves_daily_counters`: Gun degismeden (`nowMs / 86400000 <= st.dayEpoch`) yeni dakikaya
-   (`st.minEpoch < nowMs / 60000`) gecildiginde `rpmUsed` ve `tpmUsed` sifirlanirken gunluk `rpdUsed` ve `tpdUsed`
-   sayaclari tam korunur (gun ortasi kota hafiza kaybi onlenir).
-3. `utc_day_rollover_resets_all_four_axes`: Yeni UTC gunune (`st.dayEpoch < nowMs / 86400000`) gecildiginde dort
-   eksenin tamami `(0, 0, 0, 0)` olarak sifirlanir ve hem `minEpoch` hem `dayEpoch` guncellenir.
-4. `rollover_idempotent_same_timestamp`: Her `st : FourAxisState` ve `nowMs : Nat` icin ayni zaman damgasinda
-   ardisik iki `rolloverFourAxis` cagrisi tam idempotenttir (`f (f st t) t = f st t`).
-5. `reap_expired_lease_restores_exact_inflight`: `createdMs + ttlMs <= nowMs` kosulunda suresi dolan ucus-ici
-   (inflight) kiranin temizlenmesi `inflightReq` ve `inflightTok` degerlerini tam olarak rezervasyon oncesi
-   seviyesine dondurur.
-6. `reap_active_lease_preserves_reservation`: Kira suresi dolmamisken (`nowMs < createdMs + ttlMs`)
-   temizleyici aktif rezervasyonu `(baseReq + 1, baseTok + tok)` degistirmeden korur.
-7. `late_settle_after_reap_no_underflow`: Temizlenmis (`alreadySettledOrReaped = true`) bir kira icin gec gelen
-   `settle` cagrisi baska bir iscinin aktif `inflightReq` veya `inflightTok` bakiyesini dusmez (cifte dusum engeli).
-8. `four_axis_lock80_with_inflight_soundness`: `admitFourAxisLock80` `true` dondugunde ucus-ici yuk dahil
-   `rpm <= rpmLimit`, `5 * rpd <= 4 * rpdLimit`, `5 * tpm <= 4 * tpmLimit`, `5 * tpd <= 4 * tpdLimit` saglanir.
-9. `header_reconcile_clamped_bounded`: Baslik mutabakati `limitHdr - min limitHdr remHdr` sirasiz yanitlarda
-   (`limitHdr <= remHdr`) alt-tasmayi onleyerek `0` verir ve her zaman `<= limitHdr` sinirini korur.
-10. `laplace_posterior_cross_monotone`: Her `s f : Nat` icin Beta(1,1) sonsal ortalamasinin capraz carpimda
-    basarida kesin artan (`(1 + s) * (2 + (s + 1) + f) < (1 + (s + 1)) * (2 + s + f)`) ve hatada kesin azalan
-    (`(1 + s) * (2 + s + f) < (1 + s) * (2 + s + (f + 1))`) oldugu kanitlanir.
+NE KANITLAR / WHAT THIS FILE PROVES (15 Evrensel Nat/Bool Teoremi + 1 Sonlu Tanik, 0 sorryAx, 0 Classical.choice):
+1..10: Dual-horizon 60,000 ms / 86,400,000 ms rollover, inflight lease reaper, late-settle idempotency,
+       Lock-80 4-axis admission, clamped header reconciliation, and Beta(1,1) cross-monotonicity.
+11..15: PG17 `to_regclass` missing-table fallback (`missing_kota_durum_table_uses_ledger_fallback`,
+        `present_kota_durum_table_uses_primary`), 24-hour `> 30%` quota-failure cliff down-rank
+        (`reweightedScore_strictly_drops_above_30pct`), strict `openrouter` dominance over degraded
+        `groq` (`openrouter_strictly_dominates_degraded_groq`), and zero-success arm quarantine
+        (`zero_success_arm_quarantined`), plus explicit `decide` check on measured 2026-12-04 PG17
+        counts (`live_dec04_groq_triggers_and_openrouter_exempt`: groq 25/14, openrouter 40/0).
 
 NE KANITLAMAZ / WHAT THIS FILE DOES NOT PROVE:
 - Ag gecikmesi dagilimini, TLS kopmalarini veya saglayicinin sunucu tarafindaki gizli alt-kota degisikliklerini
-  modellemez; canli PG17 `alplab_runtime.quota_ledger` tekrari ve uctan uca `ai_router.py` kaskadi Python test
-  paketinde ayrica dogrulanir. Bu dosyada sonlu nokta kontrolu (decide ile sayi denemesi) genel kanit yerine kullanilmamistir.
+  modellemez; canli PG17 `alplab_runtime.quota_ledger` tekrari Python test paketinde ayrica dogrulanir.
 -/
 
 namespace DriftWatch.HazardWhittleRolloverReaper
@@ -48,10 +30,8 @@ structure FourAxisState where
   dayEpoch : Nat
   deriving DecidableEq, Repr
 
-/-- Legacy v1 advance: never resets rpmUsed/tpmUsed/rpdUsed/tpdUsed across minute or day boundaries. -/
 def legacyAdvanceState (st : FourAxisState) (_nowMs : Nat) : FourAxisState := st
 
-/-- v2 dual-horizon rollover: 60,000 ms minute window + 86,400,000 ms UTC day window. -/
 def rolloverFourAxis (st : FourAxisState) (nowMs : Nat) : FourAxisState :=
   if decide (st.dayEpoch < nowMs / 86400000) then
     { rpmUsed := 0, rpdUsed := 0, tpmUsed := 0, tpdUsed := 0, minEpoch := nowMs / 60000, dayEpoch := nowMs / 86400000 }
@@ -60,11 +40,9 @@ def rolloverFourAxis (st : FourAxisState) (nowMs : Nat) : FourAxisState :=
   else
     st
 
-/-- Minute-axis admission check including active inflight requests. -/
 def admitMinuteRpm (rpmUsed inflightReq rpmLimit : Nat) : Bool :=
   decide (rpmUsed + inflightReq + 1 <= rpmLimit)
 
-/-- Full 4-axis Lock-80 admission check with active inflight requests and tokens. -/
 def admitFourAxisLock80
     (rpmLimit rpdLimit tpmLimit tpdLimit rpmUsed rpdUsed tpmUsed tpdUsed inflightReq inflightTok billable : Nat) : Bool :=
   decide (rpmUsed + inflightReq + 1 <= rpmLimit) &&
@@ -72,7 +50,6 @@ def admitFourAxisLock80
   decide (5 * (tpmUsed + inflightTok + billable) <= 4 * tpmLimit) &&
   decide (5 * (tpdUsed + inflightTok + billable) <= 4 * tpdLimit)
 
-/-- Reap a single inflight lease if `createdMs + ttlMs <= nowMs`, returning `(newInflightReq, newInflightTok, reaped)`. -/
 def reapSingleLease
     (inflightReq inflightTok reservedTok createdMs ttlMs nowMs : Nat) : Nat × Nat × Bool :=
   if decide (createdMs + ttlMs <= nowMs) then
@@ -80,7 +57,6 @@ def reapSingleLease
   else
     (inflightReq, inflightTok, false)
 
-/-- Safe settle inflight release guarded by `alreadySettledOrReaped`. -/
 def settleInflightRelease
     (inflightReq inflightTok reservedTok : Nat) (alreadySettledOrReaped : Bool) : Nat × Nat :=
   if alreadySettledOrReaped then
@@ -88,9 +64,31 @@ def settleInflightRelease
   else
     (inflightReq - 1, inflightTok - reservedTok)
 
-/-- Clamped header usage reconciliation `limit - min(limit, remaining)`. -/
 def reconcileHeaderUsed (limitHdr remHdr : Nat) : Nat :=
   limitHdr - min limitHdr remHdr
+
+inductive QuotaSourceMode where
+  | kotaDurumTable
+  | quotaLedger24hFallback
+  deriving DecidableEq, Repr
+
+def resolvePg17QuotaSource (kotaDurumTableExists : Bool) : QuotaSourceMode :=
+  if kotaDurumTableExists then .kotaDurumTable else .quotaLedger24hFallback
+
+def exceeds30Pct24h (s24 f24 : Nat) : Bool :=
+  (10 <= s24 + f24) && (3 * (s24 + f24) < 10 * f24)
+
+def betaPosteriorHealthy (s7d f7d : Nat) : Bool :=
+  (2 + s7d + f7d) <= 5 * (1 + s7d)
+
+def baseWhittleScoreBps (qualityBps rel7dBps headroomBps : Nat) : Nat :=
+  (3 * qualityBps + 3 * rel7dBps + 4 * headroomBps) / 10
+
+def reweightedScore (baseScore penalty s24 f24 : Nat) : Nat :=
+  if exceeds30Pct24h s24 f24 then baseScore - penalty else baseScore
+
+def providerScoreWith24hGuard (qualityBps rel7dBps headroomBps s24 f24 : Nat) : Nat :=
+  reweightedScore (baseWhittleScoreBps qualityBps rel7dBps headroomBps) 4500 s24 f24
 
 theorem legacy_no_rollover_permanent_brick_vs_v2_recovery
     (st : FourAxisState) (rpmLimit nowMs : Nat)
@@ -205,6 +203,54 @@ theorem laplace_posterior_cross_monotone (s f : Nat) :
     have hpos : 0 < 1 + s := Nat.add_pos_left (Nat.succ_pos 0) s
     exact Nat.lt_add_of_pos_right hpos
 
+theorem missing_kota_durum_table_uses_ledger_fallback :
+    resolvePg17QuotaSource false = .quotaLedger24hFallback := by
+  rfl
+
+theorem present_kota_durum_table_uses_primary :
+    resolvePg17QuotaSource true = .kotaDurumTable := by
+  rfl
+
+theorem reweightedScore_strictly_drops_above_30pct
+    (baseScore penalty s24 f24 : Nat)
+    (hSample : 10 <= s24 + f24)
+    (hCliff : 3 * (s24 + f24) < 10 * f24)
+    (hPos : 0 < penalty)
+    (hLe : penalty <= baseScore) :
+    reweightedScore baseScore penalty s24 f24 < baseScore := by
+  have hExc : exceeds30Pct24h s24 f24 = true := by
+    simp [exceeds30Pct24h, hSample, hCliff]
+  simp [reweightedScore, hExc]
+  omega
+
+theorem openrouter_strictly_dominates_degraded_groq
+    (qGroq qOr relGroq relOr hrGroq hrOr sGroq24 fGroq24 sOr24 : Nat)
+    (hSample : 10 <= sGroq24 + fGroq24)
+    (hCliff : 3 * (sGroq24 + fGroq24) < 10 * fGroq24)
+    (hQual : qGroq <= qOr + 1000)
+    (hGroqRelCap : relGroq <= 10000)
+    (hGroqHrCap : hrGroq <= 10000)
+    (hOrRel : 8000 <= relOr)
+    (hOrHr : 8000 <= hrOr) :
+    providerScoreWith24hGuard qGroq relGroq hrGroq sGroq24 fGroq24 <
+      providerScoreWith24hGuard qOr relOr hrOr sOr24 0 := by
+  have hGroqExc : exceeds30Pct24h sGroq24 fGroq24 = true := by
+    simp [exceeds30Pct24h, hSample, hCliff]
+  have hOrHealthy : exceeds30Pct24h sOr24 0 = false := by
+    simp [exceeds30Pct24h]
+  simp [providerScoreWith24hGuard, reweightedScore, baseWhittleScoreBps, hGroqExc, hOrHealthy]
+  omega
+
+theorem zero_success_arm_quarantined (f7d : Nat) (hFail : 4 <= f7d) :
+    betaPosteriorHealthy 0 f7d = false := by
+  simp [betaPosteriorHealthy]
+  omega
+
+-- Uses `decide` strictly to check concrete 2026-12-04 PG17 `quota_ledger` counts.
+theorem live_dec04_groq_triggers_and_openrouter_exempt :
+    exceeds30Pct24h 25 14 = true ∧ exceeds30Pct24h 40 0 = false := by
+  decide
+
 #print axioms DriftWatch.HazardWhittleRolloverReaper.legacy_no_rollover_permanent_brick_vs_v2_recovery
 #print axioms DriftWatch.HazardWhittleRolloverReaper.minute_rollover_preserves_daily_counters
 #print axioms DriftWatch.HazardWhittleRolloverReaper.utc_day_rollover_resets_all_four_axes
@@ -215,5 +261,11 @@ theorem laplace_posterior_cross_monotone (s f : Nat) :
 #print axioms DriftWatch.HazardWhittleRolloverReaper.four_axis_lock80_with_inflight_soundness
 #print axioms DriftWatch.HazardWhittleRolloverReaper.header_reconcile_clamped_bounded
 #print axioms DriftWatch.HazardWhittleRolloverReaper.laplace_posterior_cross_monotone
+#print axioms DriftWatch.HazardWhittleRolloverReaper.missing_kota_durum_table_uses_ledger_fallback
+#print axioms DriftWatch.HazardWhittleRolloverReaper.present_kota_durum_table_uses_primary
+#print axioms DriftWatch.HazardWhittleRolloverReaper.reweightedScore_strictly_drops_above_30pct
+#print axioms DriftWatch.HazardWhittleRolloverReaper.openrouter_strictly_dominates_degraded_groq
+#print axioms DriftWatch.HazardWhittleRolloverReaper.zero_success_arm_quarantined
+#print axioms DriftWatch.HazardWhittleRolloverReaper.live_dec04_groq_triggers_and_openrouter_exempt
 
 end DriftWatch.HazardWhittleRolloverReaper

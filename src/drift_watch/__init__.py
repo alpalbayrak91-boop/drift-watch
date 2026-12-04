@@ -487,6 +487,22 @@ from .pomdp_inflight_lease_guard import (
 
 __version__ = "4.1.0"
 
+from .openrouter_substitution_overflow_guard import (
+    DEFAULT_OVERFLOW_MIN_SAMPLES,
+    DEFAULT_OVERFLOW_THRESHOLD_BPS,
+    OPENROUTER_FEE_ABSORBED_MICRO_USD,
+    OPENROUTER_FREE_SHARED_RPM_CAP,
+    Overflow24hDecision,
+    SharedFreePoolAdmission,
+    SubstitutionPinDecision,
+    admit_openrouter_shared_free_pool,
+    compute_substitution_adjusted_quality_bps,
+    evaluate_24h_overflow_demotion,
+    evaluate_substitution_pin_policy,
+    openrouter_shared_free_rpd_cap,
+    run_crn500_pg17_dec04_substitution_overflow_ablation,
+)
+
 __all__ = [
     "__version__",
     "AWS_EXPLORE_6_TASKS",
@@ -917,4 +933,17 @@ __all__ = [
     "pomdp_inflight_lease_gate6_bps",
     "simulate_concurrent_stale_header_burst",
     "verify_pomdp_guard_ast_and_opsec",
+    "DEFAULT_OVERFLOW_MIN_SAMPLES",
+    "DEFAULT_OVERFLOW_THRESHOLD_BPS",
+    "OPENROUTER_FEE_ABSORBED_MICRO_USD",
+    "OPENROUTER_FREE_SHARED_RPM_CAP",
+    "Overflow24hDecision",
+    "SharedFreePoolAdmission",
+    "SubstitutionPinDecision",
+    "admit_openrouter_shared_free_pool",
+    "compute_substitution_adjusted_quality_bps",
+    "evaluate_24h_overflow_demotion",
+    "evaluate_substitution_pin_policy",
+    "openrouter_shared_free_rpd_cap",
+    "run_crn500_pg17_dec04_substitution_overflow_ablation",
 ]
