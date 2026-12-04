@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import random
 from typing import Dict, Mapping, Optional, Sequence, Tuple
+from urllib.parse import urlsplit
 
 FIRECRAWL_V1_SUNSET_EPOCH_UTC: int = 1796914800  # 2026-12-10T15:00:00Z
 GOOGLE_CSE_SHUTDOWN_EPOCH_UTC: int = 1798761600  # 2027-01-01T00:00:00Z
@@ -22,6 +23,8 @@ FIRECRAWL_FREE_MONTHLY_CREDITS: int = 1000
 FIRECRAWL_LOCK80_CREDITS: int = 800
 FIRECRAWL_BASE_RESERVE_CREDITS: int = 360
 FIRECRAWL_TAPER_SLICES: int = 24  # 24 * 6h = 144h taper window
+FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS: int = 2500
+FIRECRAWL_AGENT_FREE_DAILY_RUNS: int = 5
 
 BRIGHTDATA_SHARED_FREE_CREDITS: int = 5000
 BRIGHTDATA_SHARED_LOCK80_CREDITS: int = 4000
@@ -139,7 +142,7 @@ def firecrawl_v2_serp_wa_zero_cash_gate_bps(b1, b2, b3, b4, b5):
       -35000: non-int type (bool, None, float, IntEnum, int subclass, spoof object)
       -31000: out-of-domain input outside [0, 100]
       -27000: below Lock-80 safety floor (< 60)
-    Valid active range [60..100]^5 maps strictly monotonically and supermodularly into [62000..69200] bps.
+    Valid active range [60..100]^5 maps strictly monotonically and supermodularly into [62000..98000] bps.
     """
     z = 0
     sixty = 60
@@ -296,6 +299,30 @@ def compute_dynamic_firecrawl_reserve(
     return (base_reserve * t_rem_slices + taper_slices - 1) // taper_slices
 
 
+def normalize_firecrawl_endpoint_path(endpoint: str) -> str:
+    """Normalizes raw paths, full HTTPS URLs, and symbolic ep://firecrawl/... URIs.
+
+    Ensures legacy https://api.firecrawl.dev/v1/* and ep://firecrawl/v1/* callers
+    are deterministically caught by the 2026-12-10T15:00:00Z HTTP 410 sunset guard.
+    """
+    if not isinstance(endpoint, str):
+        raise TypeError("endpoint must be str")
+    raw = endpoint.strip().lower()
+    if not raw:
+        return ""
+    if "://" in raw:
+        parsed = urlsplit(raw)
+        host = (parsed.netloc or "").lower()
+        path = (parsed.path or "").rstrip("/") or "/"
+        if host and host != "firecrawl" and not host.endswith("firecrawl.dev"):
+            return ""
+        return path
+    if raw.startswith("api.firecrawl.dev/"):
+        path = "/" + raw.split("/", 1)[1]
+        return path.split("?", 1)[0].rstrip("/") or "/"
+    return raw.split("?", 1)[0].rstrip("/") or raw
+
+
 def validate_firecrawl_v2_payload(
     endpoint: str,
     formats: Optional[Sequence[object]] = None,
@@ -306,10 +333,10 @@ def validate_firecrawl_v2_payload(
         raise TypeError("endpoint must be str")
     if type(has_legacy_json_options) is not bool:
         raise TypeError("has_legacy_json_options must be bool")
-    norm = endpoint.strip().lower()
-    if norm.startswith("/v1") or norm == "/extract":
+    norm = normalize_firecrawl_endpoint_path(endpoint)
+    if norm == "/v1" or norm.startswith("/v1/") or norm == "/extract" or norm == "/tools/extract":
         return False, "BLOCKED_V1_SUNSET_20261210", 0
-    allowed = {"/v2/scrape", "/v2/search", "/v2/crawl", "/v2/agent", "/v2/interact"}
+    allowed = {"/v2/scrape", "/v2/search", "/v2/crawl", "/v2/agent", "/v2/interact", "/v2/map", "/v2/batch/scrape"}
     if norm not in allowed:
         return False, "UNSUPPORTED_FIRECRAWL_ENDPOINT", 0
     if has_legacy_json_options:
@@ -340,22 +367,25 @@ def evaluate_firecrawl_v2_call(
     interact_minutes: int = 1,
     thread_id: Optional[str] = None,
     agent_max_credits: Optional[int] = None,
+    agent_daily_runs_used: Optional[int] = None,
     partial_schema_valid: bool = True,
     has_legacy_json_options: bool = False,
 ) -> FirecrawlV2Decision:
-    """Evaluates Firecrawl v2 request across all 5 v2 endpoints with Lock-80 & Alexandria bypass."""
+    """Evaluates Firecrawl v2 request across v2 endpoints with Lock-80, Alexandria & maxCredits<=2500."""
     used = _require_strict_nonneg_int(used_credits, "used_credits")
     if type(t_rem_slices) is not int:
         raise TypeError("t_rem_slices must be strict int")
     units = _require_strict_pos_int(pages_or_results, "pages_or_results")
     addons_extra = _require_strict_nonneg_int(extra_addons, "extra_addons")
     mins = _require_strict_pos_int(interact_minutes, "interact_minutes")
-    if (  # strict bool guard
+    if (
         type(alexandria_index_hit) is not bool
         or type(zdr_enabled) is not bool
         or type(partial_schema_valid) is not bool
     ):
         raise TypeError("boolean flags must be strict bool")
+    if agent_daily_runs_used is not None:
+        _require_strict_nonneg_int(agent_daily_runs_used, "agent_daily_runs_used")
 
     dyn_res = compute_dynamic_firecrawl_reserve(t_rem_slices)
     lock80_rem = max(0, FIRECRAWL_LOCK80_CREDITS - used)
@@ -366,15 +396,17 @@ def evaluate_firecrawl_v2_call(
         formats=formats,
         has_legacy_json_options=has_legacy_json_options,
     )
-    norm = endpoint.strip().lower()
+    norm = normalize_firecrawl_endpoint_path(endpoint)
     if not ok:
         return FirecrawlV2Decision(False, norm, code, 0, dyn_res, usable)
 
-    if norm in ("/v2/scrape", "/v2/crawl"):
+    if norm in ("/v2/scrape", "/v2/crawl", "/v2/batch/scrape"):
         if alexandria_index_hit:
             cost = 0
         else:
             cost = units * (1 + 4 * (json_addons + addons_extra))
+    elif norm == "/v2/map":
+        cost = 1
     elif norm == "/v2/search":
         cost = 2 * ((units + 9) // 10)
     elif norm == "/v2/interact":
@@ -393,6 +425,12 @@ def evaluate_firecrawl_v2_call(
                 False, norm, "BLOCKED_AGENT_MISSING_MAX_CREDITS", 0, dyn_res, usable
             )
         cap = _require_strict_pos_int(agent_max_credits, "agent_max_credits")
+        if cap > FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS:
+            return FirecrawlV2Decision(
+                False, norm, "BLOCKED_AGENT_EXCEEDS_2500_PROTOCOL_MAX", 0, dyn_res, usable
+            )
+        if agent_daily_runs_used is not None and agent_daily_runs_used < FIRECRAWL_AGENT_FREE_DAILY_RUNS:
+            return FirecrawlV2Decision(True, norm, "OK_V2_FREE_DAILY_AGENT_RUN", 0, dyn_res, usable)
         cost = cap
     else:
         return FirecrawlV2Decision(False, norm, "UNSUPPORTED_FIRECRAWL_ENDPOINT", 0, dyn_res, usable)
@@ -489,8 +527,6 @@ def evaluate_whatsapp_oct2026_route(
         market, WHATSAPP_SERVICE_UTILITY_MICRO_USD["DEFAULT"]
     )
 
-    # Rule 1 (Effective Aug 1, 2026): Meta Business Agent is charged per token (2.00 USD / 1M),
-    # and remains charged even inside an open 72h Free Entry Point window.
     if is_business_agent and now_ep >= WHATSAPP_BUSINESS_AGENT_TOKEN_EPOCH_UTC:
         total_tokens = (in_tok + out_tok) * recips
         token_cost_micro_usd = total_tokens * WHATSAPP_BUSINESS_AGENT_MICRO_USD_PER_TOKEN
@@ -518,8 +554,6 @@ def evaluate_whatsapp_oct2026_route(
             token_cost_micro_usd,
         )
 
-    # Rule 2 (Effective Oct 1, 2026): Without a payment method on file, Meta stops delivering
-    # service messages completely (even at message #1).
     if now_ep >= WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC and not has_payment_method:
         return WhatsAppOct2026Decision(
             "fallback_email_or_push",
@@ -529,7 +563,6 @@ def evaluate_whatsapp_oct2026_route(
             0,
         )
 
-    # Rule 3: 72-hour Free Entry Point window (Click-to-WhatsApp Ad / FB Page CTA) with valid account
     if is_free_entry_point_72h:
         return WhatsAppOct2026Decision(
             "whatsapp_free_entry_point_72h",
@@ -539,7 +572,6 @@ def evaluate_whatsapp_oct2026_route(
             0,
         )
 
-    # Rule 4 (Effective Oct 1, 2026): Service messages and in-CSW utility responses are charged per message.
     if now_ep >= WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC or is_template_message or is_utility_in_csw:
         msg_cost_micro_usd = recips * unit_rate
         if zero_cash_strict:
@@ -558,7 +590,6 @@ def evaluate_whatsapp_oct2026_route(
             msg_cost_micro_usd,
         )
 
-    # Legacy pre-Oct-2026 replay compatibility
     projected = used + recips
     if projected <= WHATSAPP_LEGACY_LOCK80_CAP:
         return WhatsAppOct2026Decision(
@@ -593,12 +624,10 @@ def run_crn500_firecrawl_serp_wa_ablation(seeds: int = 500) -> Dict[str, object]
 
     for i in range(n_seeds):
         rng = random.Random(20261203 + i)
-        # 1) WhatsApp unfunded service batch (projected <= 800)
         wa_used = rng.randint(0, 750)
         wa_recips = rng.randint(1, 30)
         has_card = rng.random() < 0.25
         if not has_card and (wa_used + wa_recips) <= 800:
-            # Naive router returns whatsapp_free_service -> 100% dropped by Meta post-Oct 1, 2026
             naive_wa_undelivered += wa_recips
         wa_dec = evaluate_whatsapp_oct2026_route(
             now_epoch_utc=post_oct_epoch,
@@ -610,17 +639,15 @@ def run_crn500_firecrawl_serp_wa_ablation(seeds: int = 500) -> Dict[str, object]
         if not has_card and wa_dec.route.startswith("whatsapp_"):
             repaired_wa_undelivered += wa_recips
 
-        # 2) Bright Data shared pool with Browser API MB traffic
         bd_serp = rng.randint(2200, 3950)
         bd_unlocker = rng.randint(100, 600)
-        bd_browser_mb = rng.randint(80, 320)  # 400..1600 credits!
+        bd_browser_mb = rng.randint(80, 320)
         req_q = rng.randint(10, 40)
         shared_used = compute_brightdata_shared_pool_credits(
             serp_requests=bd_serp,
             unlocker_requests=bd_unlocker,
             browser_traffic_mb=bd_browser_mb,
         )
-        # Naive router checks only bd_serp < 4000
         if bd_serp < 4000 and (shared_used + req_q) > BRIGHTDATA_SHARED_FREE_CREDITS:
             naive_bd_suspensions += 1
         prov, _, _ = select_repaired_serp_provider(
@@ -632,7 +659,6 @@ def run_crn500_firecrawl_serp_wa_ablation(seeds: int = 500) -> Dict[str, object]
         if prov == "brightdata_shared" and (shared_used + req_q) > BRIGHTDATA_SHARED_FREE_CREDITS:
             repaired_bd_suspensions += 1
 
-        # 3) Apify fallback cap (naive 1200 vs actual ~1111 free pages -> repaired 888)
         apify_used = rng.randint(890, 1180)
         if apify_used + req_q <= 1200 and (apify_used + req_q) > 1111:
             naive_apify_overages += 1
@@ -650,7 +676,6 @@ def run_crn500_firecrawl_serp_wa_ablation(seeds: int = 500) -> Dict[str, object]
         if prov_apify == "apify_serp" and (apify_used + req_q) > 1111:
             repaired_apify_overages += 1
 
-        # 4) Terminal horizon Firecrawl spoilage (t_rem_slices = 0..4, i.e., final 0..24h)
         t_rem = rng.randint(0, 4)
         avail = rng.randint(240, 420)
         demand_credits = rng.randint(120, 380)

@@ -22,6 +22,8 @@ if str(ROOT / "src") not in sys.path:
 from drift_watch.firecrawl_v2_serp_wa_guard import (  # noqa: E402
     BRIGHTDATA_SHARED_FREE_CREDITS,
     BRIGHTDATA_SHARED_LOCK80_CREDITS,
+    FIRECRAWL_AGENT_FREE_DAILY_RUNS,
+    FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS,
     REPAIRED_SERP_FALLBACK_CHAIN,
     WHATSAPP_BUSINESS_AGENT_TOKEN_EPOCH_UTC,
     WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC,
@@ -30,6 +32,7 @@ from drift_watch.firecrawl_v2_serp_wa_guard import (  # noqa: E402
     evaluate_firecrawl_v2_call,
     evaluate_whatsapp_oct2026_route,
     firecrawl_v2_serp_wa_zero_cash_gate_bps,
+    normalize_firecrawl_endpoint_path,
     run_crn500_firecrawl_serp_wa_ablation,
     select_repaired_serp_provider,
     validate_firecrawl_v2_payload,
@@ -157,7 +160,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertEqual(code3, "OK_V2")
         self.assertEqual(addons, 1)
 
-        # JSON mode 5 credits/page vs Alexandria 0 credits
         dec_live = evaluate_firecrawl_v2_call(
             endpoint="/v2/scrape",
             used_credits=100,
@@ -180,7 +182,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertTrue(dec_alex.allowed)
         self.assertEqual(dec_alex.billed_credits, 0)
 
-        # /v2/agent threadId requires explicit maxCredits and valid partial schema
         dec_thread_missing = evaluate_firecrawl_v2_call(
             endpoint="/v2/agent",
             used_credits=100,
@@ -213,7 +214,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertTrue(dec_agent_ok.allowed)
         self.assertEqual(dec_agent_ok.billed_credits, 40)
 
-        # Horizon R*(0) == 0
         self.assertEqual(compute_dynamic_firecrawl_reserve(0), 0)
         self.assertEqual(compute_dynamic_firecrawl_reserve(24), 360)
 
@@ -224,13 +224,12 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
             scraper_records=100,
             studio_page_loads=50,
             mcp_server_calls=100,
-            browser_traffic_mb=120,  # 600 credits
+            browser_traffic_mb=120,
         )
         self.assertEqual(shared, 4100)
         self.assertGreater(shared, BRIGHTDATA_SHARED_LOCK80_CREDITS)
         self.assertLess(shared, BRIGHTDATA_SHARED_FREE_CREDITS)
 
-        # Since shared=4100 > 4000 Lock-80, Bright Data is skipped for Decodo (750 micro-USD/req)
         prov, reason, _ = select_repaired_serp_provider(
             brightdata_shared_credits_used=shared,
             fallback_usage={},
@@ -242,7 +241,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertEqual(REPAIRED_SERP_FALLBACK_CHAIN[1].payg_micro_usd_per_req, 750)
         self.assertEqual(REPAIRED_SERP_FALLBACK_CHAIN[4].lock80_cap, 888)
 
-        # Apify at 890 rejects under 888 Lock-80 (preventing 1,200 > 1,111 credit overage)
         prov_exhausted, code_ex, _ = select_repaired_serp_provider(
             brightdata_shared_credits_used=4000,
             fallback_usage={
@@ -258,7 +256,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertEqual(code_ex, "ALL_SERP_LOCK80_POOLS_FULL")
 
     def test_06_whatsapp_oct2026_no_card_hard_stop_and_business_agent_tokens(self) -> None:
-        # Post-Oct 1, 2026 unfunded account at message #1 MUST fail closed to email/push
         dec_no_card = evaluate_whatsapp_oct2026_route(
             now_epoch_utc=WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC,
             used_service_msgs=0,
@@ -268,7 +265,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertEqual(dec_no_card.route, "fallback_email_or_push")
         self.assertEqual(dec_no_card.reason_code, "BLOCKED_NO_PAYMENT_METHOD_OCT2026_HARD_STOP")
 
-        # Funded account inside 72h Free Entry Point (non-Business-Agent) is 0 micro-USD
         dec_fep = evaluate_whatsapp_oct2026_route(
             now_epoch_utc=WHATSAPP_OCT2026_SERVICE_BILLING_EPOCH_UTC + 86400,
             used_service_msgs=500,
@@ -281,7 +277,6 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
         self.assertEqual(dec_fep.route, "whatsapp_free_entry_point_72h")
         self.assertEqual(dec_fep.estimated_cost_micro_usd, 0)
 
-        # Meta Business Agent inside 72h FEP is STILL charged 2 micro-USD/token -> deferred under zero_cash_strict
         dec_ba_strict = evaluate_whatsapp_oct2026_route(
             now_epoch_utc=WHATSAPP_BUSINESS_AGENT_TOKEN_EPOCH_UTC + 100,
             used_service_msgs=0,
@@ -294,7 +289,7 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
             zero_cash_strict=True,
         )
         self.assertEqual(dec_ba_strict.route, "fallback_email_or_push")
-        self.assertEqual(dec_ba_strict.estimated_cost_micro_usd, 40000)  # 0.04 USD
+        self.assertEqual(dec_ba_strict.estimated_cost_micro_usd, 40000)
 
         dec_ba_paid = evaluate_whatsapp_oct2026_route(
             now_epoch_utc=WHATSAPP_BUSINESS_AGENT_TOKEN_EPOCH_UTC + 100,
@@ -322,6 +317,51 @@ class FirecrawlV2SerpWaGuardTests(unittest.TestCase):
             rep["mean_dynamic_firecrawl_spoilage_credits"],
             rep["mean_static_firecrawl_spoilage_credits"],
         )
+
+    def test_08_full_url_v1_sunset_and_agent_2500_protocol_ceiling(self) -> None:
+        # DW-FC2: Full HTTPS and symbolic ep:// /v1 URLs must be caught as BLOCKED_V1_SUNSET_20261210
+        for legacy_url in (
+            "https://api.firecrawl.dev/v1/scrape",
+            "ep://firecrawl/v1/scrape",
+            "https://api.firecrawl.dev/v1/deep-research",
+            "https://api.firecrawl.dev/v1/llmstxt",
+            "https://api.firecrawl.dev/tools/extract",
+        ):
+            ok_v1, code_v1, _ = validate_firecrawl_v2_payload(legacy_url)
+            self.assertFalse(ok_v1, legacy_url)
+            self.assertEqual(code_v1, "BLOCKED_V1_SUNSET_20261210", legacy_url)
+
+        # Full HTTPS /v2/scrape and symbolic ep://firecrawl/v2/scrape must succeed
+        self.assertEqual(normalize_firecrawl_endpoint_path("https://api.firecrawl.dev/v2/scrape"), "/v2/scrape")
+        dec_v2_full = evaluate_firecrawl_v2_call(
+            endpoint="https://api.firecrawl.dev/v2/scrape",
+            used_credits=10,
+            t_rem_slices=12,
+            formats=["markdown"],
+        )
+        self.assertTrue(dec_v2_full.allowed)
+        self.assertEqual(dec_v2_full.billed_credits, 1)
+
+        # DW-FC1: /v2/agent maxCredits > 2500 rejected; <=5 free daily runs billed at 0 credits
+        dec_over_2500 = evaluate_firecrawl_v2_call(
+            endpoint="/v2/agent",
+            used_credits=0,
+            t_rem_slices=0,
+            agent_max_credits=FIRECRAWL_AGENT_PROTOCOL_MAX_CREDITS + 1,
+        )
+        self.assertFalse(dec_over_2500.allowed)
+        self.assertEqual(dec_over_2500.reason_code, "BLOCKED_AGENT_EXCEEDS_2500_PROTOCOL_MAX")
+
+        dec_free_daily = evaluate_firecrawl_v2_call(
+            endpoint="/v2/agent",
+            used_credits=795,
+            t_rem_slices=24,
+            agent_max_credits=250,
+            agent_daily_runs_used=FIRECRAWL_AGENT_FREE_DAILY_RUNS - 1,
+        )
+        self.assertTrue(dec_free_daily.allowed)
+        self.assertEqual(dec_free_daily.reason_code, "OK_V2_FREE_DAILY_AGENT_RUN")
+        self.assertEqual(dec_free_daily.billed_credits, 0)
 
 
 if __name__ == "__main__":
