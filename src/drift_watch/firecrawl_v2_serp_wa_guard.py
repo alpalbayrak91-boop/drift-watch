@@ -302,20 +302,29 @@ def compute_dynamic_firecrawl_reserve(
 def normalize_firecrawl_endpoint_path(endpoint: str) -> str:
     """Normalizes raw paths, full HTTPS URLs, and symbolic ep://firecrawl/... URIs.
 
-    Ensures legacy https://api.firecrawl.dev/v1/* and ep://firecrawl/v1/* callers
-    are deterministically caught by the 2026-12-10T15:00:00Z HTTP 410 sunset guard.
+    Enforces RFC 3986 strict host validation (rejecting suffix spoofing such as
+    evilfirecrawl.dev, userinfo @ injection, and unsupported URI schemes while
+    preserving explicit ports such as api.firecrawl.dev:443).
     """
     if not isinstance(endpoint, str):
         raise TypeError("endpoint must be str")
-    raw = endpoint.strip().lower()
-    if not raw:
+    raw_trimmed = endpoint.strip()
+    if not raw_trimmed or any(ch.isspace() for ch in raw_trimmed):
         return ""
+    raw = raw_trimmed.lower()
     if "://" in raw:
-        parsed = urlsplit(raw)
-        host = (parsed.netloc or "").lower()
-        path = (parsed.path or "").rstrip("/") or "/"
-        if host and host != "firecrawl" and not host.endswith("firecrawl.dev"):
+        try:
+            parsed = urlsplit(raw_trimmed)
+        except ValueError:
             return ""
+        if parsed.scheme.lower() not in ("http", "https", "ep"):
+            return ""
+        if parsed.username is not None or parsed.password is not None or "@" in (parsed.netloc or ""):
+            return ""
+        host = (parsed.hostname or "").strip().lower().rstrip(".")
+        if not host or (host not in ("firecrawl", "firecrawl.dev") and not host.endswith(".firecrawl.dev")):
+            return ""
+        path = (parsed.path or "").lower().rstrip("/") or "/"
         return path
     if raw.startswith("api.firecrawl.dev/"):
         path = "/" + raw.split("/", 1)[1]
@@ -334,7 +343,7 @@ def validate_firecrawl_v2_payload(
     if type(has_legacy_json_options) is not bool:
         raise TypeError("has_legacy_json_options must be bool")
     norm = normalize_firecrawl_endpoint_path(endpoint)
-    if norm == "/v1" or norm.startswith("/v1/") or norm == "/extract" or norm == "/tools/extract":
+    if norm == "/v1" or norm.startswith("/v1/") or norm in ("/extract", "/v2/extract", "/tools/extract") or norm.startswith("/v2/extract/") or norm.startswith("/extract/"):
         return False, "BLOCKED_V1_SUNSET_20261210", 0
     allowed = {"/v2/scrape", "/v2/search", "/v2/crawl", "/v2/agent", "/v2/interact", "/v2/map", "/v2/batch/scrape"}
     if norm not in allowed:

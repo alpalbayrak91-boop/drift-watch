@@ -250,3 +250,254 @@ theorem F12_negative_usage_rejected_fail_closed (b1 b2 b3 b4 b5 : Int) (hneg : b
 #print axioms F12_negative_usage_rejected_fail_closed
 
 end DriftWatchFirecrawlV2SerpWa
+
+/-!
+# DriftWatchFirecrawlExtractCutoverAndSorChainSoundness.lean
+
+## Neyi Kanitlar (What This File Proves)
+Bu dosya, 2026-12-10T15:00:00Z Firecrawl `/v1/*` ve `/v2/extract` HTTP 410 kapanisi
+oncesi kesim yonlendiricisinin ve `sor.py` / `ai_router.py` v2.2-v2.3 acik saglayici
+zinciri onariminin cebirsel ve mantiksal degismezlerini evrensel niceleyicilerle (`forall`)
+ve sifir `sorryAx` ile kanitlar:
+1. `E01_rfc3986_host_guard_blocks_suffix_and_userinfo`: Nokta siniri (`hasDotBoundary`) veya
+   tam kok eslesmesi (`isExactRoot`) olmayan sahte alan adlari (`evilfirecrawl.dev`) ile
+   userinfo (`@`) tasiyan URL'ler kapali-guvenli (`false`) reddedilir.
+2. `E02_v1_and_v2_extract_both_fail_closed`: Hem eski `/v1/*` (ornegin `/v1/scrape`) hem de
+   `/v2/extract` uclari gecis sonrasinda kapali-guvenli (`false`) engellenir; boylece
+   `/extract -> /v1/scrape` ikincil HTTP 410 tuzagi imkansiz kilinir.
+3. `E03_scrape_json_security_surcharge_gap`: `/v2/scrape` JSON modunda (+4 kredi) her ek
+   guvenlik bayragi (`lockdown`, `checkPromptInjection`, `redactPII`) sayfa basina tam +4
+   kredi ekler; guvenlik bayraklarini yok sayan naif sayac tam `pages * (4 * secFlags) > 0`
+   kadar eksik sayar (`pages >= 1`, `secFlags >= 1`).
+4. `E04_extract_cutover_partition_exhaustive_disjoint`: Her gecerli `/extract` yuku, tekil
+   somut URL (`/v2/scrape` JSON) ile joker/coklu-URL/web-arama (`/v2/agent`) arasinda
+   tam ve ayrik bicimde bolunur.
+5. `E05_agent_max_credits_clamped_within_2500_and_usable`: `/v2/agent` icin kenetlenen
+   `maxCredits` degeri tum `req >= 1` ve `usable >= 0` icin hem `2500` protokol tavanini
+   hem de `usable` Lock-80 boslugunu asla asmaz.
+6. `E06_free_daily_agent_runs_zero_lock80_burn`: Gunluk ilk 5 ucretsiz `/v2/agent` kosusu
+   (`dailyUsed < 5`) `req <= 2500` altinda Lock-80 havuzundan tam `0` kredi dusurur.
+7. `E07_busy_exponential_backoff_within_max_wait`: `ai_router` v2.2 3-adimli ustel geri
+   cekilme toplami (`b + 2*b + 4*b = 7*b`), `7 * b <= maxWait` kosulunda `maxWait` ust
+   sinirini asmaz ve `genTimeout` uretim butcesinden bagimsiz kalir.
+8. `E08_cliff_24h_over_30pct_characterization`: 24 saatlik `>30%` hata esigi (`10 * f24 >
+   3 * (s24 + f24)`) ve `s24 + f24 >= 10` kosulu altinda bozulmus kol her zaman
+   `4500 bps` ceza alir ve `base >= 4500` icin skoru kesin duser.
+9. `E09_removing_dead_prepaid_arm_saves_roundtrips`: `%100` basarisiz on-odemeli kolun
+   (`sambanova`) zincirden cikarilmasi, `n >= 1` cagrida bosa giden HTTP denemelerini
+   tam `n` adet azaltir.
+10. `E10_cutover_readiness_gate_supermodular`: 4-yuvali hazirlik kapisi tum `a1 < a2` ve
+    `b1 < b2` (`[0, 100]`) icin kesin pozitif capraz farka (`+2 > 0`) sahiptir.
+
+## Neyi Kanitlamaz (What This File Does NOT Prove)
+- Dis saglayici sunucularinin (`api.firecrawl.dev`, `api.groq.com`, `openrouter.ai`) ag
+  erisebilirligini, TLS sertifika zincirini veya `2026-12-04` sonrasi ticari fiyat
+  degisikliklerini kanitlamaz.
+- Yalnizca yonlendirici karar fonksiyonlarinin deterministik aritmetik ve mantiksal
+  sozlesmesini dogrular.
+-/
+
+namespace DriftWatchFirecrawlExtractCutoverAndSorChain
+
+def rfc3986FirecrawlHostValid (hasUserInfo isExactRoot hasDotBoundary : Bool) : Bool :=
+  (!hasUserInfo) && (isExactRoot || hasDotBoundary)
+
+/-- Endpoint siniflari: 0 = v1/*, 1 = /extract veya /v2/extract*, 2 = onayli /v2/*, 3 = bilinmeyen -/
+def firecrawlEndpointAllowedPostCutover (endpointClass : Nat) : Bool :=
+  endpointClass == 2
+
+def naiveScrapeJsonCredits (pages : Nat) : Nat :=
+  pages * 5
+
+def exactScrapeJsonSecurityCredits (pages secFlags : Nat) : Nat :=
+  pages * (5 + 4 * secFlags)
+
+/-- Cutover hedefi: false = /v2/scrape (JSON mode), true = /v2/agent -/
+def routeExtractToAgent (urlCount : Nat) (hasWildcard enableWebSearch : Bool) : Bool :=
+  hasWildcard || enableWebSearch || !(urlCount == 1)
+
+def clampAgentMaxCredits (req usable : Int) : Int :=
+  if usable <= 0 then 0
+  else
+    let c1 := if req < 2500 then req else 2500
+    if c1 < usable then c1 else usable
+
+def billedAgentCredits (req usable dailyUsed : Int) : Int :=
+  if req <= 0 || req > 2500 then -1
+  else if dailyUsed >= 0 && dailyUsed < 5 then 0
+  else clampAgentMaxCredits req usable
+
+def busyBackoff3StepTotal (baseStep : Nat) : Nat :=
+  baseStep + 2 * baseStep + 4 * baseStep
+
+def triggers24hCliff (s24 f24 : Nat) : Bool :=
+  decide (s24 + f24 >= 10 ∧ 10 * f24 > 3 * (s24 + f24))
+
+def penalizedWhittleScore (baseBps : Nat) (s24 f24 : Nat) : Nat :=
+  if triggers24hCliff s24 f24 then baseBps - 4500 else baseBps
+
+def cutoverGateBps (u1 u2 u3 u4 : Int) : Int :=
+  if u1 < 0 || u1 > 100 || u2 < 0 || u2 > 100 || u3 < 0 || u3 > 100 || u4 < 0 || u4 > 100 then
+    -31000
+  else
+    50000 + 20 * u1 + 18 * u2 + 16 * u3 + 14 * u4
+      + 2 * (u1 * u2 + u1 * u3 + u1 * u4 + u2 * u3 + u2 * u4 + u3 * u4)
+
+theorem E01_rfc3986_host_guard_blocks_suffix_and_userinfo
+    (hasUserInfo isExactRoot hasDotBoundary : Bool) :
+    (hasUserInfo = true → rfc3986FirecrawlHostValid hasUserInfo isExactRoot hasDotBoundary = false) ∧
+    (isExactRoot = false → hasDotBoundary = false →
+      rfc3986FirecrawlHostValid hasUserInfo isExactRoot hasDotBoundary = false) :=
+by
+  constructor
+  · intro hUser
+    simp [rfc3986FirecrawlHostValid, hUser]
+  · intro hRoot hDot
+    simp [rfc3986FirecrawlHostValid, hRoot, hDot]
+
+theorem E02_v1_and_v2_extract_both_fail_closed (k : Nat) (hk : k = 0 ∨ k = 1) :
+    firecrawlEndpointAllowedPostCutover k = false :=
+by
+  rcases hk with rfl | rfl <;> rfl
+
+theorem E03_scrape_json_security_surcharge_gap (pages secFlags : Nat)
+    (hp : 1 ≤ pages) (hs : 1 ≤ secFlags) :
+    exactScrapeJsonSecurityCredits pages secFlags - naiveScrapeJsonCredits pages =
+      pages * (4 * secFlags) ∧
+    naiveScrapeJsonCredits pages < exactScrapeJsonSecurityCredits pages secFlags :=
+by
+  unfold exactScrapeJsonSecurityCredits naiveScrapeJsonCredits
+  have hmul : pages * (5 + 4 * secFlags) = pages * 5 + pages * (4 * secFlags) :=
+    Nat.mul_add pages 5 (4 * secFlags)
+  have hpos : 0 < pages * (4 * secFlags) := Nat.mul_pos hp (by omega)
+  omega
+
+theorem E04_extract_cutover_partition_exhaustive_disjoint
+    (urlCount : Nat) (hasWildcard enableWebSearch : Bool) :
+    (routeExtractToAgent urlCount hasWildcard enableWebSearch = false ↔
+      (hasWildcard = false ∧ enableWebSearch = false ∧ urlCount = 1)) :=
+by
+  unfold routeExtractToAgent
+  cases hasWildcard <;> cases enableWebSearch <;> simp
+
+theorem E05_agent_max_credits_clamped_within_2500_and_usable
+    (req usable : Int) (hreq : 1 ≤ req) (hus : 0 ≤ usable) :
+    0 ≤ clampAgentMaxCredits req usable ∧
+    clampAgentMaxCredits req usable ≤ 2500 ∧
+    clampAgentMaxCredits req usable ≤ usable :=
+by
+  unfold clampAgentMaxCredits
+  by_cases h0 : usable <= 0
+  · simp [h0]
+    omega
+  · simp [h0]
+    by_cases hr : req < 2500
+    · simp [hr]
+      by_cases hu : req < usable <;> simp [hu] <;> omega
+    · simp [hr]
+      by_cases hu : (2500 : Int) < usable <;> simp [hu] <;> omega
+
+theorem E06_free_daily_agent_runs_zero_lock80_burn
+    (req usable dailyUsed : Int)
+    (hreq1 : 1 ≤ req) (hreq2 : req ≤ 2500)
+    (hd0 : 0 ≤ dailyUsed) (hd5 : dailyUsed < 5) :
+    billedAgentCredits req usable dailyUsed = 0 :=
+by
+  unfold billedAgentCredits
+  have hbad : (req <= 0 || req > 2500) = false := by
+    simp [Bool.or_eq_false_iff]
+    omega
+  have hfree : (dailyUsed >= 0 && dailyUsed < 5) = true := by
+    simp [hd0, hd5]
+  simp [hbad, hfree]
+
+theorem E07_busy_exponential_backoff_within_max_wait
+    (baseStep maxWait genTimeout : Nat)
+    (hbound : 7 * baseStep ≤ maxWait) (hgen : maxWait < genTimeout) :
+    busyBackoff3StepTotal baseStep = 7 * baseStep ∧
+    busyBackoff3StepTotal baseStep ≤ maxWait ∧
+    busyBackoff3StepTotal baseStep < genTimeout :=
+by
+  unfold busyBackoff3StepTotal
+  omega
+
+theorem E08_cliff_24h_over_30pct_characterization
+    (baseBps s24 f24 : Nat)
+    (hbase : 4500 ≤ baseBps)
+    (hsamp : 10 ≤ s24 + f24)
+    (hcliff : 3 * (s24 + f24) < 10 * f24) :
+    triggers24hCliff s24 f24 = true ∧
+    penalizedWhittleScore baseBps s24 f24 < baseBps :=
+by
+  have htrig : triggers24hCliff s24 f24 = true := by
+    unfold triggers24hCliff
+    simp [hsamp, hcliff]
+  refine ⟨htrig, ?_⟩
+  unfold penalizedWhittleScore
+  simp [htrig]
+  omega
+
+theorem E09_removing_dead_prepaid_arm_saves_roundtrips
+    (calls roundtripsWithDeadArm : Nat)
+    (hcalls : 1 ≤ calls)
+    (hmodel : roundtripsWithDeadArm = 2 * calls) :
+    roundtripsWithDeadArm - calls = calls ∧
+    calls < roundtripsWithDeadArm :=
+by
+  omega
+
+theorem E10_cutover_readiness_gate_supermodular
+    (a1 a2 b1 b2 u3 u4 : Int)
+    (ha1 : 0 ≤ a1) (ha : a1 < a2) (ha2 : a2 ≤ 100)
+    (hb1 : 0 ≤ b1) (hb : b1 < b2) (hb2 : b2 ≤ 100)
+    (hu3a : 0 ≤ u3) (hu3b : u3 ≤ 100)
+    (hu4a : 0 ≤ u4) (hu4b : u4 ≤ 100) :
+    (cutoverGateBps a2 b2 u3 u4 - cutoverGateBps a1 b2 u3 u4) -
+      (cutoverGateBps a2 b1 u3 u4 - cutoverGateBps a1 b1 u3 u4) =
+      2 * ((a2 - a1) * (b2 - b1)) ∧
+    0 < (cutoverGateBps a2 b2 u3 u4 - cutoverGateBps a1 b2 u3 u4) -
+      (cutoverGateBps a2 b1 u3 u4 - cutoverGateBps a1 b1 u3 u4) :=
+by
+  have h1 : (a1 < 0 || a1 > 100 || b1 < 0 || b1 > 100 || u3 < 0 || u3 > 100 || u4 < 0 || u4 > 100) = false := by
+    simp [Bool.or_eq_false_iff]
+    omega
+  have h2 : (a2 < 0 || a2 > 100 || b1 < 0 || b1 > 100 || u3 < 0 || u3 > 100 || u4 < 0 || u4 > 100) = false := by
+    simp [Bool.or_eq_false_iff]
+    omega
+  have h3 : (a1 < 0 || a1 > 100 || b2 < 0 || b2 > 100 || u3 < 0 || u3 > 100 || u4 < 0 || u4 > 100) = false := by
+    simp [Bool.or_eq_false_iff]
+    omega
+  have h4 : (a2 < 0 || a2 > 100 || b2 < 0 || b2 > 100 || u3 < 0 || u3 > 100 || u4 < 0 || u4 > 100) = false := by
+    simp [Bool.or_eq_false_iff]
+    omega
+  unfold cutoverGateBps
+  simp [h1, h2, h3, h4]
+  have hdiff :
+      (50000 + 20 * a2 + 18 * b2 + 16 * u3 + 14 * u4 +
+          2 * (a2 * b2 + a2 * u3 + a2 * u4 + b2 * u3 + b2 * u4 + u3 * u4) -
+        (50000 + 20 * a1 + 18 * b2 + 16 * u3 + 14 * u4 +
+          2 * (a1 * b2 + a1 * u3 + a1 * u4 + b2 * u3 + b2 * u4 + u3 * u4))) -
+      (50000 + 20 * a2 + 18 * b1 + 16 * u3 + 14 * u4 +
+          2 * (a2 * b1 + a2 * u3 + a2 * u4 + b1 * u3 + b1 * u4 + u3 * u4) -
+        (50000 + 20 * a1 + 18 * b1 + 16 * u3 + 14 * u4 +
+          2 * (a1 * b1 + a1 * u3 + a1 * u4 + b1 * u3 + b1 * u4 + u3 * u4))) =
+      2 * ((a2 - a1) * (b2 - b1)) := by
+    have hexp : (a2 - a1) * (b2 - b1) = a2 * b2 - a2 * b1 - a1 * b2 + a1 * b1 := by
+      rw [Int.sub_mul, Int.mul_sub, Int.mul_sub]
+      omega
+    omega
+  have hpos : 0 < (a2 - a1) * (b2 - b1) := Int.mul_pos (by omega) (by omega)
+  omega
+
+#print axioms E01_rfc3986_host_guard_blocks_suffix_and_userinfo
+#print axioms E02_v1_and_v2_extract_both_fail_closed
+#print axioms E03_scrape_json_security_surcharge_gap
+#print axioms E04_extract_cutover_partition_exhaustive_disjoint
+#print axioms E05_agent_max_credits_clamped_within_2500_and_usable
+#print axioms E06_free_daily_agent_runs_zero_lock80_burn
+#print axioms E07_busy_exponential_backoff_within_max_wait
+#print axioms E08_cliff_24h_over_30pct_characterization
+#print axioms E09_removing_dead_prepaid_arm_saves_roundtrips
+#print axioms E10_cutover_readiness_gate_supermodular
+
+end DriftWatchFirecrawlExtractCutoverAndSorChain

@@ -503,6 +503,20 @@ from .openrouter_substitution_overflow_guard import (
     run_crn500_pg17_dec04_substitution_overflow_ablation,
 )
 
+from .firecrawl_extract_cutover_and_sor_chain_guard import (
+    ExtractCutoverPlan,
+    FIRECRAWL_DEC10_CUTOVER_EPOCH_UTC,
+    PREPAID_CARD_GATED_PROVIDERS,
+    RETIRED_LLM_MODEL_IDS,
+    SorChainReconcileDecision,
+    compute_v2_scrape_json_security_credits,
+    cutover_sor_readiness_gate4_bps,
+    is_strict_firecrawl_host,
+    plan_firecrawl_extract_cutover,
+    reconcile_legacy_sor_open_chain,
+    run_crn500_extract_cutover_and_sor_chain_ablation,
+)
+
 __all__ = [
     "__version__",
     "AWS_EXPLORE_6_TASKS",
@@ -946,4 +960,15 @@ __all__ = [
     "evaluate_substitution_pin_policy",
     "openrouter_shared_free_rpd_cap",
     "run_crn500_pg17_dec04_substitution_overflow_ablation",
+    "ExtractCutoverPlan",
+    "FIRECRAWL_DEC10_CUTOVER_EPOCH_UTC",
+    "PREPAID_CARD_GATED_PROVIDERS",
+    "RETIRED_LLM_MODEL_IDS",
+    "SorChainReconcileDecision",
+    "compute_v2_scrape_json_security_credits",
+    "cutover_sor_readiness_gate4_bps",
+    "is_strict_firecrawl_host",
+    "plan_firecrawl_extract_cutover",
+    "reconcile_legacy_sor_open_chain",
+    "run_crn500_extract_cutover_and_sor_chain_ablation",
 ]
