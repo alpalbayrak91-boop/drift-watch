@@ -7,8 +7,8 @@ Grounded in official provider specifications verified on 2026-12-04 UTC:
    - `x-ratelimit-*-requests` ALWAYS refers to Requests Per Day (RPD).
    - `x-ratelimit-*-tokens` ALWAYS refers to Tokens Per Minute (TPM).
    - `x-ratelimit-reset-*` headers are compound Go `time.Duration` strings
-     (e.g. `"2m59.56s"`, `"7.66s"`, `"120ms"`, `"1h2m3.5s"`), whereas `retry-after`
-     (integer seconds) is emitted ONLY when HTTP 429 is returned.
+     (e.g. `"2m59.56s"`, `"7.66s"`, `"120ms"`, `"850us"`, `"500ns"`, `"1h2m3.5s"`),
+     whereas `retry-after` (integer seconds) is emitted ONLY when HTTP 429 is returned.
    - Prompt-cached tokens are exempt from TPM/TPD (`max(0, prompt - cached)`).
    - Free Plan per-model 4-axis ceilings:
      * `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`:
@@ -31,7 +31,7 @@ Strict KURAL-3 compliance: zero ASCII-36 characters anywhere; all monetary figur
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import json
 import random
 import re
@@ -40,12 +40,34 @@ from typing import Any, Dict, Final, List, Mapping, Optional, Sequence, Tuple
 EPOCH_SEC_PIVOT: Final[int] = 1_000_000_000
 EPOCH_MS_PIVOT: Final[int] = 1_000_000_000_000
 DEFAULT_WAIT_CAP_SEC: Final[int] = 600
+MINUTE_WINDOW_MS: Final[int] = 60_000
+DAY_WINDOW_MS: Final[int] = 86_400_000
 OPENROUTER_FEE_ABSORBED_THRESHOLD_MICRO_USD: Final[int] = 9_000_000  # 9.00 USD
 OPENROUTER_KEY_MGMT_DAILY_LIMIT: Final[int] = 10_000
 
-_GO_DURATION_RE: Final[re.Pattern[str]] = re.compile(
-    r"\A(?:([0-9]+)h)?(?:([0-9]+)m)?(?:([0-9]+)(?:\.([0-9]{1,9}))?s)?(?:([0-9]+)(?:\.([0-9]{1,6}))?ms)?\Z"
+_GO_TOKEN_RE: Final[re.Pattern[str]] = re.compile(
+    r"([0-9]+(?:\.[0-9]+)?)(ns|us|µs|μs|ms|s|m|h)"
 )
+_GO_UNIT_NS: Final[Dict[str, int]] = {
+    "ns": 1,
+    "us": 1_000,
+    "µs": 1_000,
+    "μs": 1_000,
+    "ms": 1_000_000,
+    "s": 1_000_000_000,
+    "m": 60_000_000_000,
+    "h": 3_600_000_000_000,
+}
+_GO_UNIT_RANK: Final[Dict[str, int]] = {
+    "h": 6,
+    "m": 5,
+    "s": 4,
+    "ms": 3,
+    "us": 2,
+    "µs": 2,
+    "μs": 2,
+    "ns": 1,
+}
 _EXACT_INT_RE: Final[re.Pattern[str]] = re.compile(r"\A-?[0-9]+\Z")
 
 
@@ -80,8 +102,8 @@ def resolve_tri_scale_reset_sec(
 
 
 def parse_groq_go_duration_ms(raw_duration: str | None) -> Optional[int]:
-    """Parse Groq Go `time.Duration` header (e.g. `2m59.56s`, `7.66s`, `120ms`) into exact ms."""
-    if raw_duration is None:
+    """Parse Groq Go `time.Duration` header (ns/us/ms/s/m/h + fractional units) into ceiling ms."""
+    if raw_duration is None or not isinstance(raw_duration, str):
         return None
     cleaned = raw_duration.strip()
     if not cleaned:
@@ -89,22 +111,36 @@ def parse_groq_go_duration_ms(raw_duration: str | None) -> Optional[int]:
     if _EXACT_INT_RE.match(cleaned):
         val = int(cleaned)
         return val * 1000 if val >= 0 else None
-    m = _GO_DURATION_RE.match(cleaned)
-    if not m:
+    pos = 0
+    total_ns = 0
+    matched = 0
+    prev_rank = 10
+    for m in _GO_TOKEN_RE.finditer(cleaned):
+        if m.start() != pos:
+            return None
+        pos = m.end()
+        matched += 1
+        num_s, unit = m.group(1), m.group(2)
+        rank = _GO_UNIT_RANK[unit]
+        if rank >= prev_rank:
+            return None
+        prev_rank = rank
+        scale = _GO_UNIT_NS[unit]
+        if "." in num_s:
+            whole_s, frac_s = num_s.split(".", 1)
+            frac_pad = (frac_s + "0" * 12)[:12]
+            extra = frac_s[12:]
+            frac_ns = (int(frac_pad) * scale + 10**12 - 1) // 10**12
+            if extra and int(extra) > 0 and (int(frac_pad) * scale) % 10**12 == 0:
+                frac_ns += 1
+            total_ns += int(whole_s) * scale + frac_ns
+        else:
+            total_ns += int(num_s) * scale
+    if matched == 0 or pos != len(cleaned):
         return None
-    h_s, m_s, s_int, s_frac, ms_int, _ms_frac = m.groups()
-    if all(g is None for g in (h_s, m_s, s_int, ms_int)):
-        return None
-    hours = int(h_s) if h_s is not None else 0
-    minutes = int(m_s) if m_s is not None else 0
-    seconds = int(s_int) if s_int is not None else 0
-    frac_ms = 0
-    if s_frac is not None:
-        padded = (s_frac + "000")[:3]
-        extra = s_frac[3:]
-        frac_ms = int(padded) + (1 if extra and int(extra) > 0 else 0)
-    millis = (int(ms_int) if ms_int is not None else 0) + frac_ms
-    return 3_600_000 * hours + 60_000 * minutes + 1_000 * seconds + millis
+    if total_ns == 0:
+        return 0
+    return (total_ns + 999_999) // 1_000_000
 
 
 @dataclass(frozen=True)
@@ -185,41 +221,94 @@ def openrouter_ephemeral_key_writes(use_expires_at: bool, job_count: int, failed
 
 
 def inspect_openrouter_sse_chunk(http_status: int, sse_line: str) -> Dict[str, Any]:
-    """Detect mid-stream HTTP 200 SSE rate-limit errors (`error.code == 429` or `finish_reason == error`)."""
+    """Detect mid-stream HTTP 200 SSE rate-limit & 5xx errors across single or multi-line SSE payloads."""
     s = _require_int(http_status, "http_status")
-    stripped = sse_line.strip()
-    payload_str = stripped[5:].strip() if stripped.startswith("data:") else stripped
-    if not payload_str or payload_str == "[DONE]":
+    frames: List[str] = []
+    for raw_line in sse_line.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith(":"):
+            continue
+        if stripped.startswith(("event:", "id:", "retry:")):
+            continue
+        payload_str = stripped[5:].strip() if stripped.startswith("data:") else stripped
+        if payload_str and payload_str != "[DONE]":
+            frames.append(payload_str)
+
+    if not frames:
         return {
             "clean_success": 200 <= s < 300,
             "midstream_rate_limited": False,
             "error_code": 0,
             "provider": "",
         }
-    try:
-        obj = json.loads(payload_str)
-    except json.JSONDecodeError:
+
+    saw_429 = False
+    non_429_err: int = 0
+    saw_bare_finish_err = False
+    last_provider = ""
+
+    for frame in frames:
+        try:
+            obj = json.loads(frame)
+        except json.JSONDecodeError:
+            return {
+                "clean_success": False,
+                "midstream_rate_limited": False,
+                "error_code": -1,
+                "provider": last_provider,
+            }
+        if not isinstance(obj, dict):
+            return {
+                "clean_success": False,
+                "midstream_rate_limited": False,
+                "error_code": -1,
+                "provider": last_provider,
+            }
+        if obj.get("provider"):
+            last_provider = str(obj["provider"])
+        err = obj.get("error")
+        frame_err_code = 0
+        if isinstance(err, dict):
+            raw_code = err.get("code", 502)
+            frame_err_code = int(raw_code) if type(raw_code) is int and raw_code != 0 else 502
+            if frame_err_code == 429:
+                saw_429 = True
+            else:
+                non_429_err = frame_err_code
+
+        choices = obj.get("choices")
+        if isinstance(choices, list):
+            for ch in choices:
+                if isinstance(ch, dict) and ch.get("finish_reason") == "error":
+                    if frame_err_code == 0:
+                        saw_bare_finish_err = True
+
+    if saw_429:
+        return {
+            "clean_success": False,
+            "midstream_rate_limited": True,
+            "error_code": 429,
+            "provider": last_provider,
+        }
+    if non_429_err != 0:
         return {
             "clean_success": False,
             "midstream_rate_limited": False,
-            "error_code": -1,
-            "provider": "",
+            "error_code": non_429_err,
+            "provider": last_provider,
         }
-    err = obj.get("error") if isinstance(obj, dict) else None
-    err_code = int(err.get("code", 0)) if isinstance(err, dict) and type(err.get("code")) is int else 0
-    choices = obj.get("choices") if isinstance(obj, dict) else None
-    finish_err = False
-    if isinstance(choices, list) and choices:
-        c0 = choices[0]
-        if isinstance(c0, dict) and c0.get("finish_reason") == "error":
-            finish_err = True
-    midstream_429 = (err_code == 429) or (finish_err and err_code in (0, 429))
-    clean_ok = (200 <= s < 300) and (err_code == 0) and (not finish_err)
+    if saw_bare_finish_err:
+        return {
+            "clean_success": False,
+            "midstream_rate_limited": True,
+            "error_code": 0,
+            "provider": last_provider,
+        }
     return {
-        "clean_success": clean_ok,
-        "midstream_rate_limited": midstream_429,
-        "error_code": err_code,
-        "provider": str(obj.get("provider", "")) if isinstance(obj, dict) else "",
+        "clean_success": 200 <= s < 300,
+        "midstream_rate_limited": False,
+        "error_code": 0,
+        "provider": last_provider,
     }
 
 
@@ -241,6 +330,8 @@ class ProviderQuotaBucket:
     cooldown_until_ms: int = 0
     successes_7d: int = 1
     failures_7d: int = 0
+    minute_epoch: int = 0
+    day_epoch: int = 0
 
     def posterior_success_bps(self) -> int:
         num = 1 + max(0, self.successes_7d)
@@ -256,6 +347,7 @@ class QuotaLease:
     reserved_tokens: int
     created_ms: int
     settled: bool = False
+    cached_tokens: int = 0
 
 
 DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS: Tuple[ProviderQuotaBucket, ...] = (
@@ -338,17 +430,44 @@ class HazardWhittleQuotaRouter:
     ) -> None:
         self._now_ms = _require_int(now_ms, "now_ms")
         self._seq = 0
-        self._buckets: Dict[str, ProviderQuotaBucket] = {
-            b.provider: ProviderQuotaBucket(**b.__dict__) for b in buckets
-        }
+        min_ep = self._now_ms // MINUTE_WINDOW_MS
+        day_ep = self._now_ms // DAY_WINDOW_MS
+        self._buckets: Dict[str, ProviderQuotaBucket] = {}
+        for b in buckets:
+            cp = ProviderQuotaBucket(**b.__dict__)
+            cp.minute_epoch = min_ep
+            cp.day_epoch = day_ep
+            self._buckets[b.provider] = cp
         self._leases: Dict[str, QuotaLease] = {}
 
+    def _roll_bucket_windows(self, b: ProviderQuotaBucket) -> None:
+        cur_min = self._now_ms // MINUTE_WINDOW_MS
+        cur_day = self._now_ms // DAY_WINDOW_MS
+        day_rolled = cur_day > b.day_epoch
+        min_rolled = cur_min > b.minute_epoch
+        if day_rolled:
+            b.day_epoch = cur_day
+            b.rpd_used = 0
+            b.tpd_used = 0
+        if day_rolled or min_rolled:
+            b.minute_epoch = cur_min
+            b.rpm_used = 0
+            b.tpm_used = 0
+
     def advance_ms(self, delta_ms: int) -> None:
-        if delta_ms > 0:
-            self._now_ms += delta_ms
+        d = _require_int(delta_ms, "delta_ms")
+        if d < 0:
+            raise ValueError("delta_ms must be >= 0")
+        if d > 0:
+            self._now_ms += d
+            for b in self._buckets.values():
+                self._roll_bucket_windows(b)
 
     def get_bucket(self, provider: str) -> Optional[ProviderQuotaBucket]:
-        return self._buckets.get(provider)
+        b = self._buckets.get(provider)
+        if b is not None:
+            self._roll_bucket_windows(b)
+        return b
 
     def score_provider_bps(
         self,
@@ -356,16 +475,22 @@ class HazardWhittleQuotaRouter:
         estimated_tokens: int,
         cached_tokens: int = 0,
     ) -> Tuple[bool, int, str]:
+        est = _require_int(estimated_tokens, "estimated_tokens")
+        cached = _require_int(cached_tokens, "cached_tokens")
+        if est < 1 or cached < 0:
+            raise ValueError("estimated_tokens must be >= 1 and cached_tokens >= 0")
+
         b = self._buckets.get(provider)
         if b is None:
             return False, -100_000, "UNKNOWN_PROVIDER"
+        self._roll_bucket_windows(b)
         if self._now_ms < b.cooldown_until_ms:
             return False, -100_000, "COOLDOWN_ACTIVE"
         # Beta(1,1) posterior >= 20% gate (vetoes SambaNova 0/20 = 4.55%)
         if 5 * (1 + b.successes_7d) < (2 + b.successes_7d + b.failures_7d):
             return False, -100_000, "BETA_POSTERIOR_QUARANTINE"
 
-        billable = max(1, estimated_tokens - cached_tokens) if b.provider.startswith("groq") else max(1, estimated_tokens)
+        billable = max(1, est - cached) if b.provider.startswith("groq") else est
         eff_req = b.rpm_used + b.inflight_requests + 1
         eff_rpd = b.rpd_used + b.inflight_requests + 1
         eff_tpm = b.tpm_used + b.inflight_tokens + billable
@@ -396,13 +521,14 @@ class HazardWhittleQuotaRouter:
         session_id: Optional[str] = None,
         context_tokens: Optional[int] = None,
         turn_count: Optional[int] = None,
+        cached_tokens: int = 0,
     ) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
         cfg = routing_table.get(task_type) or next(iter(routing_table.values()), {"zincir": list(self._buckets)})
         chain = list(cfg.get("zincir", list(self._buckets)))
         ranked: List[Dict[str, Any]] = []
         for prov in chain:
             if prov in self._buckets:
-                ok, bps, status = self.score_provider_bps(prov, estimated_tokens)
+                ok, bps, status = self.score_provider_bps(prov, estimated_tokens, cached_tokens=cached_tokens)
                 ranked.append(
                     {
                         "provider": prov,
@@ -427,7 +553,9 @@ class HazardWhittleQuotaRouter:
         if not ok:
             return None
         b = self._buckets[provider]
-        billable = max(1, estimated_tokens - cached_tokens) if b.provider.startswith("groq") else max(1, estimated_tokens)
+        est = _require_int(estimated_tokens, "estimated_tokens")
+        cached = _require_int(cached_tokens, "cached_tokens")
+        billable = max(1, est - cached) if b.provider.startswith("groq") else est
         self._seq += 1
         lid = f"hwq-{self._seq}"
         b.inflight_requests += 1
@@ -438,6 +566,7 @@ class HazardWhittleQuotaRouter:
             model_id=b.model_id,
             reserved_tokens=billable,
             created_ms=self._now_ms,
+            cached_tokens=cached,
         )
         self._leases[lid] = lease
         return lease
@@ -450,23 +579,32 @@ class HazardWhittleQuotaRouter:
         response_headers: Optional[Mapping[str, Any]] = None,
         sse_chunk: Optional[str] = None,
         session_id: Optional[str] = None,
+        cached_tokens: Optional[int] = None,
     ) -> Dict[str, Any]:
         _ = session_id
+        act_tok = _require_int(actual_tokens, "actual_tokens")
+        h_status = _require_int(http_status, "http_status")
         lease = self._leases[lease_id]
         if lease.settled:
             return {"lease_id": lease_id, "already_settled": True}
         lease.settled = True
         b = self._buckets[lease.provider]
+        self._roll_bucket_windows(b)
         b.inflight_requests = max(0, b.inflight_requests - 1)
         b.inflight_tokens = max(0, b.inflight_tokens - lease.reserved_tokens)
 
-        eff_status = http_status
+        eff_status = h_status
         if sse_chunk:
-            sse_info = inspect_openrouter_sse_chunk(http_status, sse_chunk)
+            sse_info = inspect_openrouter_sse_chunk(h_status, sse_chunk)
             if sse_info["midstream_rate_limited"]:
                 eff_status = 429
+            elif 200 <= eff_status < 300 and not sse_info["clean_success"]:
+                err_c = int(sse_info["error_code"])
+                eff_status = err_c if err_c >= 400 else 502
 
         hdrs = {str(k).lower(): str(v) for k, v in (response_headers or {}).items()}
+        rpd_reconciled = False
+        tpm_reconciled = False
         reconciled = False
         cooldown_ms = 0
 
@@ -475,11 +613,12 @@ class HazardWhittleQuotaRouter:
             if snap.rpd_limit is not None and snap.rpd_remaining is not None:
                 b.rpd_limit = max(1, snap.rpd_limit)
                 b.rpd_used = max(0, snap.rpd_limit - snap.rpd_remaining)
-                reconciled = True
+                rpd_reconciled = True
             if snap.tpm_limit is not None and snap.tpm_remaining is not None:
                 b.tpm_limit = max(1, snap.tpm_limit)
                 b.tpm_used = max(0, snap.tpm_limit - snap.tpm_remaining)
-                reconciled = True
+                tpm_reconciled = True
+            reconciled = rpd_reconciled or tpm_reconciled
             if eff_status == 429:
                 if snap.retry_after_sec > 0:
                     cooldown_ms = snap.retry_after_sec * 1000
@@ -494,11 +633,15 @@ class HazardWhittleQuotaRouter:
                 cooldown_ms = max(1000, wait_s * 1000)
                 reconciled = True
 
-        used_tok = max(0, actual_tokens)
+        eff_cached = lease.cached_tokens if cached_tokens is None else max(0, _require_int(cached_tokens, "cached_tokens"))
+        raw_used = max(0, act_tok)
+        used_tok = max(0, raw_used - eff_cached) if b.provider.startswith("groq") else raw_used
         if 200 <= eff_status < 300:
             b.rpm_used += 1
-            b.rpd_used += 1
-            b.tpm_used += used_tok
+            if not rpd_reconciled:
+                b.rpd_used += 1
+            if not tpm_reconciled:
+                b.tpm_used += used_tok
             b.tpd_used += used_tok
             b.successes_7d += 1
         else:
@@ -519,13 +662,7 @@ class HazardWhittleQuotaRouter:
 
 
 def run_live_pg17_24h_7d_replay_crn(num_seeds: int = 500) -> Dict[str, Any]:
-    """CRN-500 replay calibrated to live 2026-12-04 PG17 `alplab_runtime.quota_ledger`:
-    - 24h empirical: groq 56 ok / 14 quota (20.00% 429; qwen3.8-27b 54/68 = 20.59% 429),
-      openrouter 39/39 ok (0.00% 429), sambanova 0/3 (100% error), claude 15/18 ok (0% 429).
-    - 7d empirical: groq 325 ok / 108 quota (24.94% 429; qwen3.8-27b 108/425 = 25.41% 429),
-      openrouter 256 ok / 5 quota (1.92% 429), sambanova 0/20 (100% error), claude 17/74 quota.
-    Compares LegacyAiRouter18k (14,400 RPD / 18,000 TPM overestimate + 2-way reset) vs HazardWhittleQuotaRouter.
-    """
+    """CRN-500 replay calibrated to live 2026-12-04 PG17 `alplab_runtime.quota_ledger`."""
     seeds = _require_int(num_seeds, "num_seeds")
     legacy_429 = 0
     legacy_500_samba = 0
@@ -541,10 +678,12 @@ def run_live_pg17_24h_7d_replay_crn(num_seeds: int = 500) -> Dict[str, Any]:
         legacy_groq_tpm = 0
         now_sec = 1_796_344_800
 
-        # Simulate 24-call burst minute matching live worker mix
         for step in range(24):
+            if step == 12:
+                router.advance_ms(MINUTE_WINDOW_MS)
+                legacy_groq_tpm = 0
+                now_sec += 60
             tok = rng.choice((900, 1400, 2200, 2800))
-            # Legacy router assumes 18,000 TPM on groq; when >8,000 hits 429, naive cascade tries unquarantined SambaNova
             if legacy_groq_tpm + tok <= 18_000:
                 if legacy_groq_tpm + tok > 8_000:
                     legacy_429 += 1
@@ -554,7 +693,6 @@ def run_live_pg17_24h_7d_replay_crn(num_seeds: int = 500) -> Dict[str, Any]:
             else:
                 legacy_500_samba += 1
 
-            # Legacy 2-way reset check on an OpenRouter 13-digit ms header 8s in the future
             if step == 0:
                 or_ms = (now_sec + 8) * 1000
                 legacy_wait = min(or_ms - now_sec, DEFAULT_WAIT_CAP_SEC)
@@ -562,7 +700,6 @@ def run_live_pg17_24h_7d_replay_crn(num_seeds: int = 500) -> Dict[str, Any]:
                 legacy_false_stall_sec += max(0, legacy_wait - 8)
                 guarded_false_stall_sec += max(0, guarded_wait - 8)
 
-            # Guarded HazardWhittleQuotaRouter across groq + groq_oss120b + openrouter + sambanova
             ranked, _ = router.select_provider_chain(
                 {"kodlama": {"zincir": ["groq", "groq_oss120b", "openrouter", "sambanova"]}},
                 "kodlama",
@@ -590,7 +727,6 @@ def run_live_pg17_24h_7d_replay_crn(num_seeds: int = 500) -> Dict[str, Any]:
                 admitted = True
                 break
             if not admitted:
-                # Fail-closed admission hold rather than upstream HTTP 429 strike
                 pass
 
     total_calls = seeds * 24
@@ -625,12 +761,14 @@ def run_live_pg17_24h_7d_replay_crn(num_seeds: int = 500) -> Dict[str, Any]:
 
 
 __all__ = [
+    "DAY_WINDOW_MS",
     "DEFAULT_GROQ_OPENROUTER_WORKER_BUCKETS",
     "DEFAULT_WAIT_CAP_SEC",
     "EPOCH_MS_PIVOT",
     "EPOCH_SEC_PIVOT",
     "GroqRateLimitSnapshot",
     "HazardWhittleQuotaRouter",
+    "MINUTE_WINDOW_MS",
     "OPENROUTER_FEE_ABSORBED_THRESHOLD_MICRO_USD",
     "OPENROUTER_KEY_MGMT_DAILY_LIMIT",
     "ProviderQuotaBucket",
