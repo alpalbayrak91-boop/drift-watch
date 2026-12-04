@@ -466,6 +466,25 @@ from .batch_cache_ramp_2pcrl_guard import (
     verify_blg_01af6df5_counterexample,
 )
 
+from .pomdp_inflight_lease_guard import (
+    CloudCapEnforcementMode,
+    GpuCircuitDecision,
+    InFlightLease,
+    LeaseAdmissionDecision,
+    OrphanResourceAudit,
+    PomdpInflightLeaseTracker,
+    SettlementOutcome,
+    SovereignGpuProviderSpec,
+    VERIFIED_SOVEREIGN_CLOUD_SPECS,
+    audit_cloud_orphan_leak,
+    compute_effective_remaining,
+    compute_rfc9110_304_settlement,
+    evaluate_sovereign_gpu_circuit_breaker,
+    pomdp_inflight_lease_gate6_bps,
+    simulate_concurrent_stale_header_burst,
+    verify_pomdp_guard_ast_and_opsec,
+)
+
 __version__ = "4.1.0"
 
 __all__ = [
@@ -882,4 +901,20 @@ __all__ = [
     "format_micro_usd_v2",
     "run_crn300_bootstrapped_batch_cache_ablation",
     "verify_blg_01af6df5_counterexample",
+    "CloudCapEnforcementMode",
+    "GpuCircuitDecision",
+    "InFlightLease",
+    "LeaseAdmissionDecision",
+    "OrphanResourceAudit",
+    "PomdpInflightLeaseTracker",
+    "SettlementOutcome",
+    "SovereignGpuProviderSpec",
+    "VERIFIED_SOVEREIGN_CLOUD_SPECS",
+    "audit_cloud_orphan_leak",
+    "compute_effective_remaining",
+    "compute_rfc9110_304_settlement",
+    "evaluate_sovereign_gpu_circuit_breaker",
+    "pomdp_inflight_lease_gate6_bps",
+    "simulate_concurrent_stale_header_burst",
+    "verify_pomdp_guard_ast_and_opsec",
 ]

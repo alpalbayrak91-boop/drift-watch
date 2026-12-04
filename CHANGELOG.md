@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `PomdpInflightLeaseTracker` v1.2 in-flight lease escrow, stale-sibling auto-reaper, idempotent late settlement, RFC 9110 HTTP 304 settlement, sovereign GPU circuit breaker, and 14 Lean 4 soundness theorems (`DriftWatchPomdpInflightLeaseSoundness.lean`) wired into `verify-lean4` CI.
 - OSS repository governance files (`SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `funding.json`, `.github/FUNDING.yml`) (`5aea920`, `509ea39`).
 - `HazardWhittleQuotaRouter` v2.1 rollover, reaper, and HTTP 402 guard with 10 Lean 4 soundness theorems (`DriftWatchHazardWhittleRolloverReaperSoundness.lean`) wired into `verify-lean4` CI (`a0840db`, `4046b77`).
 - Batch, cache, and ramp 2PCRL v2 quota guard with Lean 4 soundness proof (`b25c19f`).
