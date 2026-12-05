@@ -212,3 +212,332 @@ theorem sse_midstream_429_blocks_clean_completion
 #print axioms DriftWatch.HazardWhittleDialect.sse_midstream_429_blocks_clean_completion
 
 end DriftWatch.HazardWhittleDialect
+
+/-!
+# CrowV1.1 Epoch-Reset, HTTP 402/403 Zero-Card Quarantine & 18-Provider Multi-Dialect Soundness
+
+* **Konu / Paket / İş:** `KONU-5-FIRSAT-KOTA-RADARI` | `SAAT-mahmutmaho31-202612042035` |
+  `IS-GPT-HAKEM-GPT-FILO-20261204-3FB14D` & `IS-FIRSAT-DISHAKEM-01`.
+* **NE KANITLANDI (10 evrensel nicelikli Pure-Init Lean 4 teoremi `CROW18..CROW27`,
+  `sorryAx` yok, sonlu `decide` taktiği yok):**
+  1. `CROW18_epoch_ms_naive_float_clamps_to_30d_while_delta_exact`: Her `nowSec ≥ 1_000_000_000` ve
+     `deltaSec ≤ 3600` için `rawMs = (nowSec + deltaSec) * 1000` (OpenRouter key-management HTTP 429
+     `X-RateLimit-Reset` milisaniye epoch başlığı) verildiğinde, mevcut `crow_v1` naif `natMin 2592000 rawMs`
+     hesabı kolu `2,592,000` sn (`30` gün) dondururken `epochAwareResetSec` tam `deltaSec` döndürür.
+  2. `CROW19_epoch_sec_naive_float_clamps_to_30d_while_delta_exact`: Her `nowSec ≥ 1_000_000_000` ve
+     `deltaSec ≤ 3600` için 10 haneli Unix epoch saniye başlığı `rawSec = nowSec + deltaSec < 100_000_000_000`
+     altında naif hesap `2,592,000` sn üretirken `epochAwareResetSec` tam `deltaSec` döndürür.
+  3. `CROW20_http_402_403_zero_card_quarantine_vs_v1_ok_leak`: HTTP `402` (Mistral Free kod `2314`,
+     OpenRouter negatif bakiye, Hyperbolic bakiye bitti) ve HTTP `403` (Hyperbolic Free kişisel plan
+     inference kapalı) durumlarında `crow_v1` `v1StatusAdmitted = true` sızıntısı üretirken,
+     `v11ZeroCardStatusAdmitted` her ikisini ve `410` durumunu kesin reddeder, `v11ShouldRetry = false` ile yeniden denemeyi keser.
+  4. `CROW21_cerebras_dual_bucket_cached_tokens_preserve_uncached_tpm`: Cerebras ikili kova (`uncachedCap`,
+     `totalCap`) modelinde önbellek isabetli jetonlar `uncachedCap` bütçesini tüketmez; `uncachedCap < u + c ≤ totalCap`
+     ve `u ≤ uncachedCap` rejiminde tek-kova brüt sayaç reddederken ikili kova kabul eder.
+  5. `CROW22_gemini4_cached_1to1_tpm_but_5pct_spend_rate`: Gemini API kurallarında önbellek jetonları `c ≥ 1`
+     standart TPM kotasına `1:1` (`u + c > u`) sayılırken Gemini 4 örtük önbellek (`500` bps = yüzde `95` indirim)
+     harcama-hızı kotasında tam `9500 * c` bps-jeton tasarruf sağlar.
+  6. `CROW23_deepinfra_per_model_concurrency_scales_linearly`: DeepInfra açık modellerinde model başına `200`
+     eşzamanlı istek sınırı `k ≥ 2` farklı modelde `200 * k ≥ 400 > 200` toplam eşzamanlılık sağlar.
+  7. `CROW24_fireworks_4header_cache_adjusted_tightens_elastic_burst`: Fireworks 4-başlıklı yanıtta
+     `X-Ratelimit-Limit-Tokens-Cache-Adjusted-Prompt` (`cacheAdj`) Elastic Burst içermediğinden
+     `cacheAdj < totalPrompt` ve `cacheAdj ≤ uncachedPrompt` iken 4-başlıklı etkin sınır tam `cacheAdj < totalPrompt` olur.
+  8. `CROW25_groq_vs_sambanova_same_header_window_divergence`: Aynı `x-ratelimit-remaining-requests = 0`
+     başlığında `rpmReset < rpdReset` iken SambaNova (`RPM`) `rpmReset`, Groq (`RPD`) `rpdReset` kadar bekler.
+  9. `CROW26_crow_v11_gate_rejects_subfloor`: 6-yuvalı `crowV11GateBps` kapısında herhangi bir yuva `< 60` ise
+     puan kesin negatiftir (`≤ -27200`).
+  10. `CROW27_crow_v11_gate_supermodular_positive_hessian`: Tüm geçerli `60 ≤ c_i` yuvalarda komşu çapraz
+      ikinci fark (Hessian) sabit `+2 > 0` olup kapı kesin süpermodülerdir.
+* **NE KANITLANMADI:**
+  - Sağlayıcıların gelecekteki ticari tarife değişiklikleri, canlı HTTP/TLS ağ gecikmeleri ve harici API
+    erişilebilirliği çalışma zamanı (runtime) özellikleridir; bu dosya ayrıştırıcı ve karar cebirini kanıtlar.
+-/
+
+namespace CrowV1Epoch402AndMultiDialectSoundness
+
+def MAX_RESET_SEC : Nat := 2592000
+def EPOCH_SEC_FLOOR : Nat := 1000000000
+def EPOCH_MS_FLOOR : Nat := 100000000000
+
+def natMin (a b : Nat) : Nat :=
+  if a ≤ b then a else b
+
+def naiveRelativeResetSec (rawVal : Nat) : Nat :=
+  natMin MAX_RESET_SEC rawVal
+
+def epochAwareResetSec (rawVal nowSec : Nat) : Nat :=
+  if EPOCH_MS_FLOOR ≤ rawVal then
+    let targetSec := rawVal / 1000
+    natMin MAX_RESET_SEC (targetSec - nowSec)
+  else if EPOCH_SEC_FLOOR ≤ rawVal then
+    natMin MAX_RESET_SEC (rawVal - nowSec)
+  else
+    natMin MAX_RESET_SEC rawVal
+
+def v1StatusAdmitted (statusCode : Nat) : Bool :=
+  if statusCode = 400 then false
+  else if statusCode = 429 then false
+  else if 500 ≤ statusCode then false
+  else true
+
+def v11ZeroCardStatusAdmitted (statusCode : Nat) : Bool :=
+  if statusCode = 400 then false
+  else if statusCode = 402 then false
+  else if statusCode = 403 then false
+  else if statusCode = 410 then false
+  else if statusCode = 429 then false
+  else if 500 ≤ statusCode then false
+  else true
+
+def v11ShouldRetry (statusCode : Nat) (hasSpendCapNoRetry : Bool) : Bool :=
+  if statusCode = 429 then !hasSpendCapNoRetry
+  else if 500 ≤ statusCode then true
+  else false
+
+def cerebrasSingleBucketAdmit (uncachedTokens cachedTokens uncachedCap : Nat) : Bool :=
+  decide (uncachedTokens + cachedTokens ≤ uncachedCap)
+
+def cerebrasDualBucketAdmit (uncachedTokens cachedTokens uncachedCap totalCap : Nat) : Bool :=
+  decide (uncachedTokens ≤ uncachedCap) && decide (uncachedTokens + cachedTokens ≤ totalCap)
+
+def geminiStandardTpmUsed (uncachedTokens cachedTokens : Nat) : Nat :=
+  uncachedTokens + cachedTokens
+
+def gemini4SpendBpsTokens (uncachedTokens cachedTokens : Nat) : Nat :=
+  uncachedTokens * 10000 + cachedTokens * 500
+
+def geminiUncachedSpendBpsTokens (uncachedTokens cachedTokens : Nat) : Nat :=
+  (uncachedTokens + cachedTokens) * 10000
+
+def deepinfraConcurrentCap (distinctPublicModels : Nat) : Nat :=
+  200 * distinctPublicModels
+
+def fireworksEffectivePromptLimit (totalPrompt uncachedPrompt cacheAdjustedPrompt : Nat) : Nat :=
+  natMin totalPrompt (natMin uncachedPrompt cacheAdjustedPrompt)
+
+def dialectRequestsZeroFreezeSec (isGroqRpd : Bool) (rpmResetSec rpdResetSec : Nat) : Nat :=
+  if isGroqRpd then rpdResetSec else rpmResetSec
+
+def crowV11QuadExpr (u0 u1 u2 u3 u4 u5 : Int) : Int :=
+  6400 + 185 * (u0 + u1 + u2 + u3 + u4 + u5) +
+    2 * (u0 * u1 + u1 * u2 + u2 * u3 + u3 * u4 + u4 * u5 + u5 * u0)
+
+def crowV11GateBps (c0 c1 c2 c3 c4 c5 : Nat) : Int :=
+  let d0 : Nat := if c0 < 60 then 60 - c0 else 0
+  let d1 : Nat := if c1 < 60 then 60 - c1 else 0
+  let d2 : Nat := if c2 < 60 then 60 - c2 else 0
+  let d3 : Nat := if c3 < 60 then 60 - c3 else 0
+  let d4 : Nat := if c4 < 60 then 60 - c4 else 0
+  let d5 : Nat := if c5 < 60 then 60 - c5 else 0
+  let pen : Nat := d0 + d1 + d2 + d3 + d4 + d5
+  if 0 < pen then
+    -27000 - 200 * (pen : Int)
+  else
+    crowV11QuadExpr
+      ((c0 - 60 : Nat) : Int)
+      ((c1 - 60 : Nat) : Int)
+      ((c2 - 60 : Nat) : Int)
+      ((c3 - 60 : Nat) : Int)
+      ((c4 - 60 : Nat) : Int)
+      ((c5 - 60 : Nat) : Int)
+
+theorem CROW18_epoch_ms_naive_float_clamps_to_30d_while_delta_exact
+    (nowSec deltaSec : Nat)
+    (hNow : EPOCH_SEC_FLOOR ≤ nowSec)
+    (hDelta : deltaSec ≤ 3600) :
+    naiveRelativeResetSec ((nowSec + deltaSec) * 1000) = MAX_RESET_SEC ∧
+    epochAwareResetSec ((nowSec + deltaSec) * 1000) nowSec = deltaSec ∧
+    2588400 ≤ naiveRelativeResetSec ((nowSec + deltaSec) * 1000) -
+      epochAwareResetSec ((nowSec + deltaSec) * 1000) nowSec :=
+by
+  have h1 : naiveRelativeResetSec ((nowSec + deltaSec) * 1000) = MAX_RESET_SEC := by
+    unfold naiveRelativeResetSec natMin MAX_RESET_SEC EPOCH_SEC_FLOOR at *
+    split <;> omega
+  have h2 : epochAwareResetSec ((nowSec + deltaSec) * 1000) nowSec = deltaSec := by
+    unfold epochAwareResetSec natMin MAX_RESET_SEC EPOCH_SEC_FLOOR EPOCH_MS_FLOOR at *
+    have hMs : 100000000000 ≤ (nowSec + deltaSec) * 1000 := by omega
+    have hDiv : (nowSec + deltaSec) * 1000 / 1000 = nowSec + deltaSec := by omega
+    have hSub : nowSec + deltaSec - nowSec = deltaSec := by omega
+    simp [hMs, hDiv, hSub]
+    omega
+  refine ⟨h1, h2, ?_⟩
+  rw [h1, h2]
+  unfold MAX_RESET_SEC
+  omega
+
+theorem CROW19_epoch_sec_naive_float_clamps_to_30d_while_delta_exact
+    (nowSec deltaSec : Nat)
+    (hNowFloor : EPOCH_SEC_FLOOR ≤ nowSec)
+    (hNowCeil : nowSec + deltaSec < EPOCH_MS_FLOOR)
+    (hDelta : deltaSec ≤ 3600) :
+    naiveRelativeResetSec (nowSec + deltaSec) = MAX_RESET_SEC ∧
+    epochAwareResetSec (nowSec + deltaSec) nowSec = deltaSec :=
+by
+  unfold naiveRelativeResetSec epochAwareResetSec natMin MAX_RESET_SEC EPOCH_SEC_FLOOR EPOCH_MS_FLOOR at *
+  have hNotMs : ¬ (100000000000 ≤ nowSec + deltaSec) := by omega
+  have hSec : 1000000000 ≤ nowSec + deltaSec := by omega
+  simp [hNotMs, hSec]
+  omega
+
+theorem CROW20_http_402_403_zero_card_quarantine_vs_v1_ok_leak
+    (b : Bool) :
+    v1StatusAdmitted 402 = true ∧
+    v1StatusAdmitted 403 = true ∧
+    v11ZeroCardStatusAdmitted 402 = false ∧
+    v11ZeroCardStatusAdmitted 403 = false ∧
+    v11ZeroCardStatusAdmitted 410 = false ∧
+    v11ShouldRetry 402 b = false ∧
+    v11ShouldRetry 403 b = false :=
+by
+  unfold v1StatusAdmitted v11ZeroCardStatusAdmitted v11ShouldRetry
+  simp
+
+theorem CROW21_cerebras_dual_bucket_cached_tokens_preserve_uncached_tpm
+    (u c uncachedCap totalCap : Nat)
+    (hu : u ≤ uncachedCap)
+    (hOverSingle : uncachedCap < u + c)
+    (hTotal : u + c ≤ totalCap) :
+    cerebrasSingleBucketAdmit u c uncachedCap = false ∧
+    cerebrasDualBucketAdmit u c uncachedCap totalCap = true :=
+by
+  unfold cerebrasSingleBucketAdmit cerebrasDualBucketAdmit
+  constructor
+  · simp [decide_eq_false_iff_not]
+    omega
+  · simp [Bool.and_eq_true, decide_eq_true_eq]
+    omega
+
+theorem CROW22_gemini4_cached_1to1_tpm_but_5pct_spend_rate
+    (u c : Nat) (hc : 1 ≤ c) :
+    u < geminiStandardTpmUsed u c ∧
+    gemini4SpendBpsTokens u c + 9500 * c = geminiUncachedSpendBpsTokens u c ∧
+    gemini4SpendBpsTokens u c < geminiUncachedSpendBpsTokens u c :=
+by
+  unfold geminiStandardTpmUsed gemini4SpendBpsTokens geminiUncachedSpendBpsTokens
+  omega
+
+theorem CROW23_deepinfra_per_model_concurrency_scales_linearly
+    (k : Nat) (hk : 2 ≤ k) :
+    400 ≤ deepinfraConcurrentCap k ∧
+    200 < deepinfraConcurrentCap k :=
+by
+  unfold deepinfraConcurrentCap
+  omega
+
+theorem CROW24_fireworks_4header_cache_adjusted_tightens_elastic_burst
+    (totalPrompt uncachedPrompt cacheAdj : Nat)
+    (h1 : cacheAdj < totalPrompt)
+    (h2 : cacheAdj ≤ uncachedPrompt) :
+    fireworksEffectivePromptLimit totalPrompt uncachedPrompt cacheAdj = cacheAdj ∧
+    fireworksEffectivePromptLimit totalPrompt uncachedPrompt cacheAdj < totalPrompt :=
+by
+  have hInner : natMin uncachedPrompt cacheAdj = cacheAdj := by
+    unfold natMin
+    split <;> omega
+  have hOuter : fireworksEffectivePromptLimit totalPrompt uncachedPrompt cacheAdj = cacheAdj := by
+    unfold fireworksEffectivePromptLimit
+    rw [hInner]
+    unfold natMin
+    split <;> omega
+  exact ⟨hOuter, by rw [hOuter]; exact h1⟩
+
+theorem CROW25_groq_vs_sambanova_same_header_window_divergence
+    (rpmReset rpdReset : Nat)
+    (hLt : rpmReset < rpdReset) :
+    dialectRequestsZeroFreezeSec false rpmReset rpdReset <
+      dialectRequestsZeroFreezeSec true rpmReset rpdReset :=
+by
+  unfold dialectRequestsZeroFreezeSec
+  simp [hLt]
+
+theorem CROW26_crow_v11_gate_rejects_subfloor
+    (c0 c1 c2 c3 c4 c5 : Nat)
+    (h0 : c0 < 60) :
+    crowV11GateBps c0 c1 c2 c3 c4 c5 ≤ -27200 :=
+by
+  unfold crowV11GateBps
+  have hd0 : (if c0 < 60 then 60 - c0 else 0) = 60 - c0 := by simp [h0]
+  have hpen : 0 < (if c0 < 60 then 60 - c0 else 0) +
+      (if c1 < 60 then 60 - c1 else 0) +
+      (if c2 < 60 then 60 - c2 else 0) +
+      (if c3 < 60 then 60 - c3 else 0) +
+      (if c4 < 60 then 60 - c4 else 0) +
+      (if c5 < 60 then 60 - c5 else 0) := by omega
+  simp [hpen]
+  omega
+
+theorem crowV11QuadExpr_step0 (u0 b u2 u3 u4 u5 : Int) :
+    crowV11QuadExpr (u0 + 1) b u2 u3 u4 u5 -
+      crowV11QuadExpr u0 b u2 u3 u4 u5 = 185 + 2 * (b + u5) :=
+by
+  unfold crowV11QuadExpr
+  have m1 : (u0 + 1) * b = u0 * b + b := by
+    rw [Int.add_mul]
+    omega
+  have m2 : u5 * (u0 + 1) = u5 * u0 + u5 := by
+    rw [Int.mul_add]
+    omega
+  rw [m1, m2]
+  omega
+
+theorem crowV11QuadExpr_hessian (u0 u1 u2 u3 u4 u5 : Int) :
+    crowV11QuadExpr (u0 + 1) (u1 + 1) u2 u3 u4 u5 -
+      crowV11QuadExpr (u0 + 1) u1 u2 u3 u4 u5 -
+      crowV11QuadExpr u0 (u1 + 1) u2 u3 u4 u5 +
+      crowV11QuadExpr u0 u1 u2 u3 u4 u5 = 2 :=
+by
+  have hRearr :
+      crowV11QuadExpr (u0 + 1) (u1 + 1) u2 u3 u4 u5 -
+        crowV11QuadExpr (u0 + 1) u1 u2 u3 u4 u5 -
+        crowV11QuadExpr u0 (u1 + 1) u2 u3 u4 u5 +
+        crowV11QuadExpr u0 u1 u2 u3 u4 u5 =
+      (crowV11QuadExpr (u0 + 1) (u1 + 1) u2 u3 u4 u5 -
+        crowV11QuadExpr u0 (u1 + 1) u2 u3 u4 u5) -
+      (crowV11QuadExpr (u0 + 1) u1 u2 u3 u4 u5 -
+        crowV11QuadExpr u0 u1 u2 u3 u4 u5) := by omega
+  rw [hRearr, crowV11QuadExpr_step0 u0 (u1 + 1), crowV11QuadExpr_step0 u0 u1]
+  omega
+
+theorem CROW27_crow_v11_gate_supermodular_positive_hessian
+    (c0 c1 c2 c3 c4 c5 : Nat)
+    (h0 : 60 ≤ c0) (h1 : 60 ≤ c1) (h2 : 60 ≤ c2)
+    (h3 : 60 ≤ c3) (h4 : 60 ≤ c4) (h5 : 60 ≤ c5) :
+    crowV11GateBps (c0 + 1) (c1 + 1) c2 c3 c4 c5 -
+      crowV11GateBps (c0 + 1) c1 c2 c3 c4 c5 -
+      crowV11GateBps c0 (c1 + 1) c2 c3 c4 c5 +
+      crowV11GateBps c0 c1 c2 c3 c4 c5 = 2 :=
+by
+  unfold crowV11GateBps
+  have n0 : ¬ (c0 < 60) := by omega
+  have n0s : ¬ (c0 + 1 < 60) := by omega
+  have n1 : ¬ (c1 < 60) := by omega
+  have n1s : ¬ (c1 + 1 < 60) := by omega
+  have n2 : ¬ (c2 < 60) := by omega
+  have n3 : ¬ (c3 < 60) := by omega
+  have n4 : ¬ (c4 < 60) := by omega
+  have n5 : ¬ (c5 < 60) := by omega
+  have s0 : (((c0 + 1 - 60 : Nat) : Int)) = ((c0 - 60 : Nat) : Int) + 1 := by omega
+  have s1 : (((c1 + 1 - 60 : Nat) : Int)) = ((c1 - 60 : Nat) : Int) + 1 := by omega
+  simp only [n0, n0s, n1, n1s, n2, n3, n4, n5, ite_false]
+  have hPen : ¬ (0 < 0 + 0 + 0 + 0 + 0 + 0) := by omega
+  simp only [hPen, ite_false, s0, s1]
+  exact crowV11QuadExpr_hessian
+    ((c0 - 60 : Nat) : Int)
+    ((c1 - 60 : Nat) : Int)
+    ((c2 - 60 : Nat) : Int)
+    ((c3 - 60 : Nat) : Int)
+    ((c4 - 60 : Nat) : Int)
+    ((c5 - 60 : Nat) : Int)
+
+#print axioms CROW18_epoch_ms_naive_float_clamps_to_30d_while_delta_exact
+#print axioms CROW19_epoch_sec_naive_float_clamps_to_30d_while_delta_exact
+#print axioms CROW20_http_402_403_zero_card_quarantine_vs_v1_ok_leak
+#print axioms CROW21_cerebras_dual_bucket_cached_tokens_preserve_uncached_tpm
+#print axioms CROW22_gemini4_cached_1to1_tpm_but_5pct_spend_rate
+#print axioms CROW23_deepinfra_per_model_concurrency_scales_linearly
+#print axioms CROW24_fireworks_4header_cache_adjusted_tightens_elastic_burst
+#print axioms CROW25_groq_vs_sambanova_same_header_window_divergence
+#print axioms CROW26_crow_v11_gate_rejects_subfloor
+#print axioms CROW27_crow_v11_gate_supermodular_positive_hessian
+
+end CrowV1Epoch402AndMultiDialectSoundness

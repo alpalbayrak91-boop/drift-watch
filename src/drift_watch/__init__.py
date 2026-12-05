@@ -519,6 +519,28 @@ from .firecrawl_extract_cutover_and_sor_chain_guard import (
     sanitize_openrouter_chat_payload,
 )
 
+
+from .frontier_context_tokenizer_cliff_guard import (
+    ANTHROPIC_1M_WINDOW_TOKENS,
+    ANTHROPIC_FRONTIER_SPECS,
+    ANTHROPIC_HAIKU_55_CLIFF_TOKENS,
+    OPENAI_FRONTIER_SPECS,
+    OPENAI_LONG_CONTEXT_CLIFF_TOKENS,
+    OPENAI_ULTRAFAST_6X_EPOCH_UTC,
+    AnthropicErrorVerdict,
+    AnthropicFrontierDecision,
+    OpenAiFrontierDecision,
+    TarpitInspection,
+    ceil_nano_to_micro_usd,
+    classify_anthropic_spend_or_rate_error,
+    detect_crawler_tarpit_response,
+    estimate_claude47_inflated_tokens,
+    evaluate_anthropic_frontier_call,
+    evaluate_openai_frontier_call,
+    frontier_context_cliff_gate_bps,
+    run_crn500_frontier_cliff_ablation,
+)
+
 __all__ = [
     "__version__",
     "AWS_EXPLORE_6_TASKS",
@@ -975,4 +997,22 @@ __all__ = [
     "reconcile_legacy_sor_open_chain",
     "run_crn500_extract_cutover_and_sor_chain_ablation",
     "sanitize_openrouter_chat_payload",
+    "ANTHROPIC_1M_WINDOW_TOKENS",
+    "ANTHROPIC_FRONTIER_SPECS",
+    "ANTHROPIC_HAIKU_55_CLIFF_TOKENS",
+    "OPENAI_FRONTIER_SPECS",
+    "OPENAI_LONG_CONTEXT_CLIFF_TOKENS",
+    "OPENAI_ULTRAFAST_6X_EPOCH_UTC",
+    "AnthropicErrorVerdict",
+    "AnthropicFrontierDecision",
+    "OpenAiFrontierDecision",
+    "TarpitInspection",
+    "ceil_nano_to_micro_usd",
+    "classify_anthropic_spend_or_rate_error",
+    "detect_crawler_tarpit_response",
+    "estimate_claude47_inflated_tokens",
+    "evaluate_anthropic_frontier_call",
+    "evaluate_openai_frontier_call",
+    "frontier_context_cliff_gate_bps",
+    "run_crn500_frontier_cliff_ablation",
 ]
