@@ -95,3 +95,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchRetryInfoSse529PacificSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchTobitEbLitellmDec05Soundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchDashscopeMistralVllmSfaSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchDsEntropicWhittleSearchFederationSoundness.lean
