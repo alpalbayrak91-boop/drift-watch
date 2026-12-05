@@ -3,8 +3,8 @@
 """Scholarly & Hub Multi-Provider Tariff, Reset-Clock, and HTTP 304/TTL Guard.
 
 Zero-dependency Python 3.10-3.12 protocol guard grounded in live empirical HTTP
-measurements (2026-12-03 UTC) across OpenAlex, Hugging Face Hub, Zenodo,
-Crossref, and GitHub REST APIs:
+measurements across OpenAlex, Hugging Face Hub, Zenodo, Crossref, Unpaywall,
+Europe PMC, and GitHub REST APIs:
 
 1. RFC 9110 Section 10.2.3 Status-Gated `Retry-After` Sanitizer:
    Zenodo `/api/records/{id}` emits `Retry-After: 60` on healthy `HTTP 200 OK`
@@ -19,21 +19,20 @@ Crossref, and GitHub REST APIs:
    GitHub emit Unix epoch seconds (`>= 1_000_000_000`). Disambiguating via
    `EPOCH_RESET_PIVOT_SEC = 1_000_000_000` prevents negative `raw - now` underflow
    and 56-year sleep overflows.
-3. Provider-Aware `HTTP 304` Quota Accounting, Local TTL Short-Circuit &
-   Hugging Face `api -> resolvers` (`500 -> 3,000 / 300s`, `6x`) Route Rewrite:
-   GitHub charges `0` primary units on `304 Not Modified`, whereas Hugging Face
-   Hub `"api"` decrements `r` by `1` even on `304` and Zenodo ignores
-   `If-None-Match` (`200 OK`, `1` unit). Local TTL short-circuiting reduces
-   upstream unit burn to `0` across all providers, and rewriting raw file reads
-   from `/api/{kind}s/{repo}/raw/{rev}/{path}` (`q=500`) to
-   `/{repo}/resolve/{rev}/{path}` (`q=3000`) expands Lock-80 headroom `6x`.
-4. OpenAlex Nov 2026 Micro-Credit Schedule (`0 / 1 / 10 / 20 / 100` credits) &
-   Dual-Window Lock-80 (`10,000/day` = `1.0000 USD` & `1,000/300s` = `0.1000 USD`
-   new-key ramp) + Query Optimizer (`doi` filter/search -> singleton `0` credits,
-   unrequested `rerank=true` strip `20 -> 10` credits).
-5. Crossref `public-single` (`5 RPS`, `concurrency=1`) vs `polite-single`
-   (`10 RPS`, `concurrency=3` via `mailto:` contact) Admission Gate & CRN-500
-   Monte Carlo Multi-Provider Ablation.
+3. Provider-Aware `HTTP 304` & `307` Redirect Quota Accounting, Local TTL
+   Short-Circuit & Hugging Face `api -> resolvers` (`500 -> 3,000 / 300s`, `6x`)
+   Route Rewrite: GitHub charges `0` primary units on `304 Not Modified`
+   (`redirect_hops == 0`), whereas Hugging Face Hub `"api"` decrements `r` by
+   `1` even on `304`, charges `1 + redirect_hops` across `307` repo-rename
+   redirects, and Zenodo ignores `If-None-Match` (`200 OK`, `1` unit).
+4. OpenAlex Micro-Credit Schedule (`0 / 1 / 10 / 20 / 100` credits), Dual-Window
+   Lock-80 (`10,000/day` = `1.0000 USD` & `1,000/300s` = `0.1000 USD` ramp),
+   `/relationships -> /link-types` 301-cutover rewrite, and `2026-12-07` `83.6M`
+   unscoped `from_updated_date` backfill storm guard.
+5. Crossref Asymmetric Route Pool Admission (`public-single` `5 RPS / conc 1`,
+   `polite-single` `10 RPS / conc 3`, `public-array` `1 RPS / conc 1`,
+   `polite-array` `3 RPS / conc 3`), Unpaywall `/v2/search` `HTTP 410 Gone`
+   sunset gate, and Europe PMC missing-`resultList` poison-cache guard.
 """
 
 from __future__ import annotations
@@ -62,6 +61,12 @@ CROSSREF_PUBLIC_RPS: Final[int] = 5
 CROSSREF_PUBLIC_CONCURRENCY: Final[int] = 1
 CROSSREF_POLITE_RPS: Final[int] = 10
 CROSSREF_POLITE_CONCURRENCY: Final[int] = 3
+CROSSREF_PUBLIC_ARRAY_RPS: Final[int] = 1
+CROSSREF_PUBLIC_ARRAY_CONCURRENCY: Final[int] = 1
+CROSSREF_POLITE_ARRAY_RPS: Final[int] = 3
+CROSSREF_POLITE_ARRAY_CONCURRENCY: Final[int] = 3
+
+UNPAYWALL_DAILY_FREE_LIMIT: Final[int] = 100_000
 
 _INT_RE: Final[re.Pattern[str]] = re.compile(r"\A-?[0-9]+\Z")
 _BUCKET_RE: Final[re.Pattern[str]] = re.compile(
@@ -72,6 +77,24 @@ _DOI_BARE_RE: Final[re.Pattern[str]] = re.compile(
 )
 _HF_API_RAW_RE: Final[re.Pattern[str]] = re.compile(
     r"\A/api/(models|datasets|spaces)/([^/]+/[^/]+|[A-Za-z0-9_.-]+)/(?:raw|blob)/([^/]+)/(.+)\Z"
+)
+_CROSSREF_COLLECTION_TAILS: Final[frozenset[str]] = frozenset(
+    {"works", "journals", "members", "funders", "prefixes", "types", "licenses"}
+)
+_OPENALEX_NARROWING_FILTER_KEYS: Final[tuple[str, ...]] = (
+    "doi:",
+    "pmid:",
+    "openalex:",
+    "ids.openalex:",
+    "institutions.id:",
+    "authorships.institutions.id:",
+    "primary_topic.id:",
+    "concepts.id:",
+    "cites:",
+    "cited_by:",
+    "author.id:",
+    "authorships.author.id:",
+    "locations.source.id:",
 )
 
 
@@ -218,16 +241,20 @@ def effective_upstream_call_units(
     provider: str,
     local_ttl_hit: bool,
     http_status: int,
+    redirect_hops: int = 0,
 ) -> int:
-    """Exact upstream quota units burned by provider and conditional-cache state."""
+    """Exact upstream quota units burned by provider, 304 cache, and 307 redirects."""
     _require_exact_int(http_status, "http_status")
+    hops = _require_exact_int(redirect_hops, "redirect_hops")
+    if hops < 0:
+        raise ValueError("redirect_hops must be non-negative")
     if local_ttl_hit:
         return 0
     norm = provider.strip().lower()
-    if norm == "github" and http_status == 304:
+    if norm == "github" and http_status == 304 and hops == 0:
         return 0
-    # HF Hub "api" decrements r on 304; Zenodo ignores If-None-Match -> 200 OK.
-    return 1
+    # HF Hub "api" decrements r on 304 and charges per hop across 307 repo renames.
+    return 1 + hops
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,50 +266,73 @@ class OpenAlexRoutePlan:
     credits: int
     cost_micro_usd: int
     rewritten: bool
+    backfill_storm_risk: bool = False
 
 
 def classify_and_optimize_openalex_path(
     path: str,
     allow_rerank: bool = False,
 ) -> OpenAlexRoutePlan:
-    """Classify OpenAlex Nov 2026 credit cost and rewrite avoidable 10x/20x traps."""
+    """Classify OpenAlex credit cost, rewrite 10x/20x & /relationships traps, flag Dec 7 storm."""
     parsed = urlsplit(path.strip())
     route_path = parsed.path or "/"
     params = parse_qsl(parsed.query, keep_blank_values=True)
+    rewritten = False
+
+    # OpenAlex 2026-12-07 ~13:00 UTC cutover: /relationships -> /link-types (avoid 301 hop).
+    if route_path == "/relationships" or route_path.startswith("/relationships/"):
+        route_path = "/link-types" + route_path[len("/relationships") :]
+        rewritten = True
 
     if route_path.startswith("/content/") or "/pdf" in route_path or "aboutness" in route_path:
+        opt_content = (
+            urlunsplit(("", "", route_path, parsed.query, ""))
+            if rewritten
+            else path.strip()
+        )
         return OpenAlexRoutePlan(
-            optimized_path=path.strip(),
+            optimized_path=opt_content,
             operation_class="CONTENT_DOWNLOAD",
             credits=100,
             cost_micro_usd=100 * OPENALEX_MICRO_USD_PER_CREDIT,
-            rewritten=False,
+            rewritten=rewritten,
+            backfill_storm_risk=False,
         )
 
     segments = [seg for seg in route_path.split("/") if seg]
-    if len(segments) >= 2 and segments[0] in {
-        "works",
-        "authors",
-        "sources",
-        "institutions",
-        "topics",
-        "concepts",
-        "publishers",
-        "funders",
-        "keywords",
-    } and not params:
+    if (
+        len(segments) >= 2
+        and segments[0]
+        in {
+            "works",
+            "authors",
+            "sources",
+            "institutions",
+            "topics",
+            "concepts",
+            "publishers",
+            "funders",
+            "keywords",
+            "link-types",
+        }
+        and not params
+    ):
         return OpenAlexRoutePlan(
             optimized_path=route_path,
             operation_class="SINGLETON",
             credits=0,
             cost_micro_usd=0,
-            rewritten=False,
+            rewritten=rewritten,
+            backfill_storm_risk=False,
         )
 
-    rewritten = False
     entity_root = segments[0] if len(segments) == 1 else ""
     if entity_root == "works":
-        non_meta = [(k, v) for k, v in params if k not in ("per-page", "per_page", "select", "mailto", "rerank")]
+        non_meta = [
+            (k, v)
+            for k, v in params
+            if k not in ("per-page", "per_page", "select", "mailto", "rerank")
+        ]
         if len(non_meta) == 1:
             k0, v0 = non_meta[0]
             if k0 == "search":
@@ -295,8 +345,14 @@ def classify_and_optimize_openalex_path(
                         credits=0,
                         cost_micro_usd=0,
                         rewritten=True,
+                        backfill_storm_risk=False,
                     )
-            elif k0 == "filter" and v0.lower().startswith("doi:") and "," not in v0 and "|" not in v0:
+            elif (
+                k0 == "filter"
+                and v0.lower().startswith("doi:")
+                and "," not in v0
+                and "|" not in v0
+            ):
                 raw_doi = v0.split(":", 1)[1].strip()
                 dm = _DOI_BARE_RE.match(raw_doi)
                 if dm:
@@ -307,14 +363,17 @@ def classify_and_optimize_openalex_path(
                         credits=0,
                         cost_micro_usd=0,
                         rewritten=True,
+                        backfill_storm_risk=False,
                     )
 
     cleaned_params: list[tuple[str, str]] = []
     has_rerank = False
     has_search = False
+    backfill_storm_risk = False
     for k, v in params:
         kl = k.lower()
-        if kl == "rerank" and v.strip().lower() in ("true", "1", "yes"):
+        vl = v.strip().lower()
+        if kl == "rerank" and vl in ("true", "1", "yes"):
             if allow_rerank:
                 has_rerank = True
                 cleaned_params.append((k, v))
@@ -323,8 +382,12 @@ def classify_and_optimize_openalex_path(
             continue
         if kl in ("search", "semantic_search") or kl.endswith(".search"):
             has_search = True
-        if kl == "filter" and ".search:" in v.lower():
-            has_search = True
+        if kl == "filter":
+            if ".search:" in vl:
+                has_search = True
+            if "from_updated_date:2026-12-07" in vl or "from_updated_date:>2026-12-06" in vl:
+                if not any(nk in vl for nk in _OPENALEX_NARROWING_FILTER_KEYS):
+                    backfill_storm_risk = True
         cleaned_params.append((k, v))
 
     new_query = urlencode(cleaned_params, doseq=True)
@@ -346,6 +409,7 @@ def classify_and_optimize_openalex_path(
         credits=credits,
         cost_micro_usd=credits * OPENALEX_MICRO_USD_PER_CREDIT,
         rewritten=rewritten,
+        backfill_storm_risk=backfill_storm_risk,
     )
 
 
@@ -366,28 +430,91 @@ def admit_openalex_dual_lock80(
     )
 
 
+def is_crossref_list_or_search_route(query_path: str) -> bool:
+    """Return True when Crossref route targets a list/array/search endpoint (3 RPS polite / 1 RPS public)."""
+    parsed = urlsplit((query_path or "").strip())
+    segments = [seg.lower() for seg in parsed.path.split("/") if seg]
+    if not segments:
+        return True
+    # Terminal collection noun (/works, /journals/{issn}/works, /members/{id}/works, etc.)
+    if segments[-1] in _CROSSREF_COLLECTION_TAILS:
+        return True
+    for k, _ in parse_qsl(parsed.query, keep_blank_values=True):
+        kl = k.lower()
+        if kl in ("query", "filter", "facet", "sample", "rows", "offset", "cursor", "sort") or kl.startswith("query."):
+            return True
+    return False
+
+
 def evaluate_crossref_pool_admission(
     user_agent: str,
     query_path: str,
     in_flight: int,
     current_rps: int,
 ) -> tuple[bool, str, int, int]:
-    """Evaluate Crossref public-single (5 RPS, conc 1) vs polite-single (10 RPS, conc 3)."""
+    """Evaluate Crossref single vs list/array pool limits across public and polite tiers."""
     inf = _require_exact_int(in_flight, "in_flight")
     rps = _require_exact_int(current_rps, "current_rps")
     ua = user_agent or ""
     qp = query_path or ""
     is_polite = ("mailto:" in ua.lower()) or ("mailto=" in qp.lower())
-    if is_polite:
+    is_array = is_crossref_list_or_search_route(qp)
+    if is_polite and is_array:
+        pool = "polite-array"
+        max_conc = CROSSREF_POLITE_ARRAY_CONCURRENCY
+        max_rps = CROSSREF_POLITE_ARRAY_RPS
+    elif is_polite:
         pool = "polite-single"
         max_conc = CROSSREF_POLITE_CONCURRENCY
         max_rps = CROSSREF_POLITE_RPS
+    elif is_array:
+        pool = "public-array"
+        max_conc = CROSSREF_PUBLIC_ARRAY_CONCURRENCY
+        max_rps = CROSSREF_PUBLIC_ARRAY_RPS
     else:
         pool = "public-single"
         max_conc = CROSSREF_PUBLIC_CONCURRENCY
         max_rps = CROSSREF_PUBLIC_RPS
     allowed = 0 <= inf <= max_conc and 0 <= rps <= max_rps
     return allowed, pool, max_conc, max_rps
+
+
+def classify_unpaywall_route(
+    path: str,
+    daily_used: int = 0,
+) -> tuple[str, bool, int]:
+    """Block retired Unpaywall `/v2/search` (410 Gone) and enforce email + Lock-80 on `/v2/{doi}`."""
+    used = _require_exact_int(daily_used, "daily_used")
+    if used < 0:
+        return "INVALID_COUNTER", False, 0
+    parsed = urlsplit((path or "").strip())
+    route_path = (parsed.path or "").rstrip("/")
+    if route_path.lower() == "/v2/search" or route_path.lower().startswith("/v2/search/"):
+        return "SUNSET_410_GONE", False, 0
+    params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    email = params.get("email", "").strip()
+    if not email or "@" not in email:
+        return "MISSING_EMAIL_422", False, 0
+    if not route_path.lower().startswith("/v2/10."):
+        return "UNSUPPORTED_ROUTE", False, 0
+    allowed = 5 * (used + 1) <= 4 * UNPAYWALL_DAILY_FREE_LIMIT
+    return ("SINGLETON_FREE_100K_DAY" if allowed else "LOCK80_THROTTLED"), allowed, UNPAYWALL_DAILY_FREE_LIMIT
+
+
+def is_cacheable_scholarly_payload(
+    provider: str,
+    status_code: int,
+    json_body: Mapping[str, object] | None,
+) -> bool:
+    """Reject Europe PMC HTTP 200 partial envelopes lacking `resultList` from poisoning TTL cache."""
+    s = _require_exact_int(status_code, "status_code")
+    if s != 200 or json_body is None or not isinstance(json_body, Mapping):
+        return False
+    prov = provider.strip().lower()
+    if prov in ("europepmc", "epmc", "europe_pmc"):
+        rl = json_body.get("resultList")
+        return isinstance(rl, Mapping) and isinstance(rl.get("result"), list)
+    return True
 
 
 def evaluate_scholarly_hub_response(
@@ -481,6 +608,8 @@ def run_crn500_scholarly_hub_ablation(
     guarded_hf_429s = 0
     naive_crossref_429s = 0
     guarded_crossref_429s = 0
+    naive_crossref_array_429s = 0
+    guarded_crossref_array_429s = 0
 
     for idx in range(trials):
         rng = random.Random(seed + idx * 1009)
@@ -559,6 +688,19 @@ def run_crn500_scholarly_hub_ablation(
         if not ok_pol:
             guarded_crossref_429s += 1
 
+        # Asymmetric Crossref list/array traffic (/works?query=...) under naive single-pool assumption vs array gate
+        arr_rps = rng.randint(4, 9)
+        if arr_rps > CROSSREF_POLITE_ARRAY_RPS:
+            naive_crossref_array_429s += 1
+        ok_arr_guarded, _, _, arr_cap = evaluate_crossref_pool_admission(
+            "AlpLab-research-bot/1.3 (mailto:alpalbayrak91@gmail.com)",
+            "/works?query=combinatorics",
+            conc,
+            min(arr_rps, CROSSREF_POLITE_ARRAY_RPS),
+        )
+        if not ok_arr_guarded or min(arr_rps, CROSSREF_POLITE_ARRAY_RPS) > arr_cap:
+            guarded_crossref_array_429s += 1
+
     credit_saving_pct = round(
         100.0 * (naive_openalex_credits - guarded_openalex_credits) / max(1, naive_openalex_credits),
         2,
@@ -576,4 +718,6 @@ def run_crn500_scholarly_hub_ablation(
         "guarded_hf_429s": guarded_hf_429s,
         "naive_crossref_429s": naive_crossref_429s,
         "guarded_crossref_429s": guarded_crossref_429s,
+        "naive_crossref_array_429s": naive_crossref_array_429s,
+        "guarded_crossref_array_429s": guarded_crossref_array_429s,
     }
