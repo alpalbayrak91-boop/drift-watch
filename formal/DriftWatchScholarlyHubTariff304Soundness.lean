@@ -4,7 +4,7 @@ SPDX-License-Identifier: MIT
 
 DriftWatchScholarlyHubTariff304Soundness.lean
 
-WHAT THIS FILE PROVES (8 Universal Nat/Bool Soundness Theorems, 0 sorry, 0 native_decide, no finite-point-only checks):
+WHAT THIS FILE PROVES (12 Universal Nat/Bool Soundness Theorems, 0 sorry, 0 native_decide, no finite-point-only checks):
 1. `retry_after_ignored_on_2xx_and_304`: For all `status ra cap : Nat`, if `(200 <= status ∧ status < 300) ∨ status = 304`,
    `effectiveRetryAfterSec status ra cap = 0` (eliminating Zenodo HTTP 200 + `Retry-After: 60` false stalls per RFC 9110 Sec 10.2.3).
 2. `retry_after_honored_on_429_503`: For all `ra cap : Nat` with `0 < ra` and `ra <= cap`,
@@ -29,6 +29,19 @@ WHAT THIS FILE PROVES (8 Universal Nat/Bool Soundness Theorems, 0 sorry, 0 nativ
 8. `crossref_polite_dominates_public_pool`: For all `inFlight rps : Nat`, admissibility under Crossref
    `public-single` (`inFlight <= 1 ∧ rps <= 5`) implies admissibility under `polite-single`
    (`inFlight <= 3 ∧ rps <= 10`), with strictly larger capacity (`3 * 1 = 3` and `2 * 5 = 10`).
+9. `t09_zero_credit_singleton_admitted_even_when_exhausted`: For all `hasKey : Bool` and `dUsed bUsed : Nat`,
+   `admitOpenAlexTieredLock80 hasKey dUsed bUsed 0 = true` even when `dUsed` exceeds keyless (`1000`) or
+   authenticated (`10000`) daily credit caps.
+10. `t10_keyless_vs_keyed_lock80_tenfold_and_429_safe`: For all `dUsed bUsed opTag : Nat` with `opTag != 0`,
+    keyless admission (`hasKey = false`) guarantees `dUsed + openAlexOpCredits opTag <= 800 < 1000`, and
+    moreover implies authenticated admission at `10 * dUsed` (`admitOpenAlexTieredLock80 true (10 * dUsed) bUsed opTag = true`).
+11. `t11_zero_credit_200_never_false_backoffs_at_zero_remaining`: For all `rem rst now cap : Nat`,
+    a `200 OK` zero-credit singleton (`creditsUsed = 0`) yields `scholarlyPostResponseWait 200 0 rem rst now cap = 0`
+    even when `rem = 0` and `0 < rst`, whereas `status = 429` with `0 < rst <= cap` (`rst < epochResetPivot`)
+    yields exact backoff `rst`.
+12. `t12_cache_control_ttl_bounded_and_non200_zero`: For all `status : Nat`, `privOrNoStore : Bool`, and `maxAge cap : Nat`,
+    `resolveCacheControlTtlSec status privOrNoStore maxAge cap <= cap`, and whenever `status != 200 ∨ privOrNoStore = true`,
+    `resolveCacheControlTtlSec status privOrNoStore maxAge cap = 0`.
 
 WHAT THIS FILE DOES NOT PROVE:
 - It does not model TCP/TLS transport jitter, DNS failures, or provider-side dynamic policy edits
@@ -66,7 +79,7 @@ def effectiveCallUnits (providerTag : Nat) (ttlHit : Bool) (httpStatus : Nat) : 
   else
     1
 
-/-- OpenAlex Nov 2026 credit schedule: 0=singleton(0), 1=filter(1), 2=search(10), 3=rerankSearch(20), 4=contentPdf(100). -/
+/-- OpenAlex Dec 2026 credit schedule: 0=singleton(0), 1=filter(1), 2=search(10), 3=rerankSearch(20), 4=contentPdf(100). -/
 def openAlexOpCredits (opTag : Nat) : Nat :=
   match opTag with
   | 0 => 0
@@ -75,9 +88,35 @@ def openAlexOpCredits (opTag : Nat) : Nat :=
   | 3 => 20
   | _ => 100
 
+def openAlexDailyCap (hasKey : Bool) : Nat :=
+  if hasKey then 10000 else 1000
+
 def admitOpenAlexDualLock80 (dailyUsed burst5mUsed opTag : Nat) : Bool :=
   let c := openAlexOpCredits opTag
   decide (5 * (dailyUsed + c) <= 4 * 10000) && decide (5 * (burst5mUsed + c) <= 4 * 1000)
+
+def admitOpenAlexTieredLock80 (hasKey : Bool) (dailyUsed burst5mUsed opTag : Nat) : Bool :=
+  let c := openAlexOpCredits opTag
+  if c == 0 then
+    true
+  else
+    decide (5 * (dailyUsed + c) <= 4 * openAlexDailyCap hasKey) && decide (5 * (burst5mUsed + c) <= 4 * 1000)
+
+def scholarlyPostResponseWait (status creditsUsed remaining rawReset nowEpoch cap : Nat) : Nat :=
+  let zeroCredit2xx := decide (200 <= status) && decide (status < 300) && (creditsUsed == 0)
+  if status == 429 || status == 503 || ((remaining == 0) && !zeroCredit2xx) then
+    if decide (0 < rawReset) then
+      resolveResetDeltaSec rawReset nowEpoch cap
+    else
+      min 60 cap
+  else
+    0
+
+def resolveCacheControlTtlSec (status : Nat) (privOrNoStore : Bool) (maxAge cap : Nat) : Nat :=
+  if (status == 200) && !privOrNoStore then
+    min maxAge cap
+  else
+    0
 
 def crossrefAdmit (polite : Bool) (inFlight rps : Nat) : Bool :=
   if polite then
@@ -155,6 +194,64 @@ theorem crossref_polite_dominates_public_pool (inFlight rps : Nat)
   simp at *
   omega
 
+theorem t09_zero_credit_singleton_admitted_even_when_exhausted (hasKey : Bool) (dUsed bUsed : Nat) :
+    admitOpenAlexTieredLock80 hasKey dUsed bUsed 0 = true := by
+  simp [admitOpenAlexTieredLock80, openAlexOpCredits]
+
+theorem t10_keyless_vs_keyed_lock80_tenfold_and_429_safe (dUsed bUsed opTag : Nat)
+    (hnz : opTag != 0)
+    (hadm : admitOpenAlexTieredLock80 false dUsed bUsed opTag = true) :
+    dUsed + openAlexOpCredits opTag <= 800 ∧
+    dUsed + openAlexOpCredits opTag < 1000 ∧
+    admitOpenAlexTieredLock80 true (10 * dUsed) bUsed opTag = true := by
+  unfold admitOpenAlexTieredLock80 openAlexDailyCap at *
+  have hcpos : 0 < openAlexOpCredits opTag := by
+    cases opTag with
+    | zero => simp at hnz
+    | succ k =>
+      cases k with
+      | zero => simp [openAlexOpCredits]
+      | succ m =>
+        cases m with
+        | zero => simp [openAlexOpCredits]
+        | succ r =>
+          cases r <;> simp [openAlexOpCredits]
+  have hcne : (openAlexOpCredits opTag == 0) = false := by
+    apply beq_false_of_ne
+    omega
+  simp [hcne] at hadm ⊢
+  omega
+
+theorem t11_zero_credit_200_never_false_backoffs_at_zero_remaining (rem rst now cap : Nat) :
+    scholarlyPostResponseWait 200 0 rem rst now cap = 0 ∧
+    (0 < rst → rst <= cap → rst < epochResetPivot →
+      scholarlyPostResponseWait 429 1 0 rst now cap = rst) := by
+  constructor
+  · unfold scholarlyPostResponseWait
+    simp
+  · intro hrst hcap hlt
+    have hres : resolveResetDeltaSec rst now cap = rst :=
+      (reset_disambiguator_bounded_and_delta_exact rst now cap).2 hlt hcap
+    unfold scholarlyPostResponseWait
+    simp [hrst, hres]
+
+theorem t12_cache_control_ttl_bounded_and_non200_zero (status : Nat) (privOrNoStore : Bool) (maxAge cap : Nat) :
+    resolveCacheControlTtlSec status privOrNoStore maxAge cap <= cap ∧
+    ((status != 200 || privOrNoStore) = true →
+      resolveCacheControlTtlSec status privOrNoStore maxAge cap = 0) := by
+  unfold resolveCacheControlTtlSec
+  constructor
+  · split <;> omega
+  · intro hdis
+    cases privOrNoStore with
+    | true => simp
+    | false =>
+      simp at hdis
+      have hne : (status == 200) = false := by
+        apply beq_false_of_ne
+        exact hdis
+      simp [hne]
+
 #print axioms DriftWatch.ScholarlyHubTariff304.retry_after_ignored_on_2xx_and_304
 #print axioms DriftWatch.ScholarlyHubTariff304.retry_after_honored_on_429_503
 #print axioms DriftWatch.ScholarlyHubTariff304.reset_disambiguator_bounded_and_delta_exact
@@ -163,5 +260,9 @@ theorem crossref_polite_dominates_public_pool (inFlight rps : Nat)
 #print axioms DriftWatch.ScholarlyHubTariff304.openalex_singleton_always_preserves_dual_lock80
 #print axioms DriftWatch.ScholarlyHubTariff304.openalex_dual_lock80_strictly_prevents_429
 #print axioms DriftWatch.ScholarlyHubTariff304.crossref_polite_dominates_public_pool
+#print axioms DriftWatch.ScholarlyHubTariff304.t09_zero_credit_singleton_admitted_even_when_exhausted
+#print axioms DriftWatch.ScholarlyHubTariff304.t10_keyless_vs_keyed_lock80_tenfold_and_429_safe
+#print axioms DriftWatch.ScholarlyHubTariff304.t11_zero_credit_200_never_false_backoffs_at_zero_remaining
+#print axioms DriftWatch.ScholarlyHubTariff304.t12_cache_control_ttl_bounded_and_non200_zero
 
 end DriftWatch.ScholarlyHubTariff304

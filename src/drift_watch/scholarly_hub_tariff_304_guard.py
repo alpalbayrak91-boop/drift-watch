@@ -3,7 +3,7 @@
 """Scholarly & Hub Multi-Provider Tariff, Reset-Clock, and HTTP 304/TTL Guard.
 
 Zero-dependency Python 3.10-3.12 protocol guard grounded in live empirical HTTP
-measurements (2026-12-03 UTC) across OpenAlex, Hugging Face Hub, Zenodo,
+measurements (2026-12-03..2026-12-05 UTC) across OpenAlex, Hugging Face Hub, Zenodo,
 Crossref, and GitHub REST APIs:
 
 1. RFC 9110 Section 10.2.3 Status-Gated `Retry-After` Sanitizer:
@@ -19,18 +19,15 @@ Crossref, and GitHub REST APIs:
    GitHub emit Unix epoch seconds (`>= 1_000_000_000`). Disambiguating via
    `EPOCH_RESET_PIVOT_SEC = 1_000_000_000` prevents negative `raw - now` underflow
    and 56-year sleep overflows.
-3. Provider-Aware `HTTP 304` Quota Accounting, Local TTL Short-Circuit &
-   Hugging Face `api -> resolvers` (`500 -> 3,000 / 300s`, `6x`) Route Rewrite:
-   GitHub charges `0` primary units on `304 Not Modified`, whereas Hugging Face
-   Hub `"api"` decrements `r` by `1` even on `304` and Zenodo ignores
-   `If-None-Match` (`200 OK`, `1` unit). Local TTL short-circuiting reduces
-   upstream unit burn to `0` across all providers, and rewriting raw file reads
-   from `/api/{kind}s/{repo}/raw/{rev}/{path}` (`q=500`) to
-   `/{repo}/resolve/{rev}/{path}` (`q=3000`) expands Lock-80 headroom `6x`.
-4. OpenAlex Nov 2026 Micro-Credit Schedule (`0 / 1 / 10 / 20 / 100` credits) &
-   Dual-Window Lock-80 (`10,000/day` = `1.0000 USD` & `1,000/300s` = `0.1000 USD`
-   new-key ramp) + Query Optimizer (`doi` filter/search -> singleton `0` credits,
-   unrequested `rerank=true` strip `20 -> 10` credits).
+3. Provider-Aware `HTTP 304` Quota Accounting, ETag-Less `Cache-Control: max-age`
+   TTL Extraction (`api.openalex.org` omits `ETag` and emits `max-age=14400`), &
+   Hugging Face `api -> resolvers` (`500 -> 3,000 / 300s`, `6x`) Route Rewrite.
+4. OpenAlex Dec 2026 Micro-Credit Schedule (`0 / 1 / 10 / 20 / 100` credits),
+   Keyless (`1,000/day` = `0.1000 USD`, Lock-80 `800`) vs Free-Key (`10,000/day` =
+   `1.0000 USD`, Lock-80 `8,000`) & 5m Ramp (`800/1,000`) Tiered Admission with
+   Universal `0`-Credit Singleton Pass-Through (`select`/`mailto`/`api_key` safe
+   forwarding + `/awards/{id}` singleton + `HTTP 200` `x-ratelimit-credits-used: 0`
+   zero-stall guarantee when `x-ratelimit-remaining == 0`).
 5. Crossref `public-single` (`5 RPS`, `concurrency=1`) vs `polite-single`
    (`10 RPS`, `concurrency=3` via `mailto:` contact) Admission Gate & CRN-500
    Monte Carlo Multi-Provider Ablation.
@@ -46,12 +43,33 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 EPOCH_RESET_PIVOT_SEC: Final[int] = 1_000_000_000
 DEFAULT_MAX_WAIT_CAP_SEC: Final[int] = 600
+DEFAULT_MAX_CACHE_TTL_SEC: Final[int] = 14_400
 
+OPENALEX_KEYLESS_DAILY_CREDITS: Final[int] = 1_000
+OPENALEX_KEYLESS_LOCK80_CREDITS: Final[int] = 800
 OPENALEX_DAILY_FREE_CREDITS: Final[int] = 10_000
 OPENALEX_DAILY_LOCK80_CREDITS: Final[int] = 8_000
 OPENALEX_RAMP_5M_CREDITS: Final[int] = 1_000
 OPENALEX_RAMP_5M_LOCK80_CREDITS: Final[int] = 800
 OPENALEX_MICRO_USD_PER_CREDIT: Final[int] = 100  # 1 credit = 0.0001 USD = 100 micro-USD
+
+OPENALEX_SINGLETON_ENTITIES: Final[frozenset[str]] = frozenset(
+    {
+        "works",
+        "authors",
+        "sources",
+        "institutions",
+        "topics",
+        "concepts",
+        "publishers",
+        "funders",
+        "keywords",
+        "awards",
+    }
+)
+OPENALEX_BENIGN_SINGLETON_PARAMS: Final[frozenset[str]] = frozenset(
+    {"select", "mailto", "api_key", "api-key"}
+)
 
 HF_ANON_API_QUOTA_5M: Final[int] = 500
 HF_ANON_RESOLVER_QUOTA_5M: Final[int] = 3_000
@@ -64,6 +82,7 @@ CROSSREF_POLITE_RPS: Final[int] = 10
 CROSSREF_POLITE_CONCURRENCY: Final[int] = 3
 
 _INT_RE: Final[re.Pattern[str]] = re.compile(r"\A-?[0-9]+\Z")
+_MAX_AGE_RE: Final[re.Pattern[str]] = re.compile(r"(?:\A|[\s,])max-age=([0-9]+)(?:\Z|[\s,])", re.IGNORECASE)
 _BUCKET_RE: Final[re.Pattern[str]] = re.compile(
     r'\A(?:"([A-Za-z0-9_.-]+)"|([A-Za-z0-9_.-]+))\Z'
 )
@@ -133,6 +152,30 @@ def resolve_reset_delta_sec(
         delta = raw - now if raw > now else 0
         return min(delta, cap)
     return min(raw, cap)
+
+
+def resolve_cache_control_ttl_sec(
+    status_code: int,
+    headers: Mapping[str, str],
+    default_no_etag_ttl_sec: int = 0,
+    max_ttl_sec: int = DEFAULT_MAX_CACHE_TTL_SEC,
+) -> int:
+    """Extract bounded local TTL for ETag-less 200 OK APIs (e.g. OpenAlex max-age=14400)."""
+    s = _require_exact_int(status_code, "status_code")
+    def_ttl = _require_exact_int(default_no_etag_ttl_sec, "default_no_etag_ttl_sec")
+    cap = _require_exact_int(max_ttl_sec, "max_ttl_sec")
+    if s != 200 or cap <= 0:
+        return 0
+    norm = {k.lower(): str(v).strip() for k, v in headers.items()}
+    cc = norm.get("cache-control", "").lower()
+    if any(tok in cc for tok in ("no-store", "no-cache", "private")):
+        return 0
+    m = _MAX_AGE_RE.search(cc)
+    if m:
+        return min(int(m.group(1)), cap)
+    if def_ttl <= 0:
+        return 0
+    return min(def_ttl, cap)
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,11 +284,17 @@ class OpenAlexRoutePlan:
     rewritten: bool
 
 
+def _format_path_with_params(route_path: str, params: list[tuple[str, str]]) -> str:
+    if not params:
+        return route_path
+    return urlunsplit(("", "", route_path, urlencode(params, doseq=True), ""))
+
+
 def classify_and_optimize_openalex_path(
     path: str,
     allow_rerank: bool = False,
 ) -> OpenAlexRoutePlan:
-    """Classify OpenAlex Nov 2026 credit cost and rewrite avoidable 10x/20x traps."""
+    """Classify OpenAlex Dec 2026 credit cost and rewrite avoidable 10x/20x traps."""
     parsed = urlsplit(path.strip())
     route_path = parsed.path or "/"
     params = parse_qsl(parsed.query, keep_blank_values=True)
@@ -260,19 +309,14 @@ def classify_and_optimize_openalex_path(
         )
 
     segments = [seg for seg in route_path.split("/") if seg]
-    if len(segments) >= 2 and segments[0] in {
-        "works",
-        "authors",
-        "sources",
-        "institutions",
-        "topics",
-        "concepts",
-        "publishers",
-        "funders",
-        "keywords",
-    } and not params:
+    if (
+        len(segments) >= 2
+        and segments[0] in OPENALEX_SINGLETON_ENTITIES
+        and segments[1].lower() not in ("autocomplete", "random")
+        and all(k.lower() in OPENALEX_BENIGN_SINGLETON_PARAMS for k, _ in params)
+    ):
         return OpenAlexRoutePlan(
-            optimized_path=route_path,
+            optimized_path=_format_path_with_params(route_path, params),
             operation_class="SINGLETON",
             credits=0,
             cost_micro_usd=0,
@@ -282,27 +326,40 @@ def classify_and_optimize_openalex_path(
     rewritten = False
     entity_root = segments[0] if len(segments) == 1 else ""
     if entity_root == "works":
-        non_meta = [(k, v) for k, v in params if k not in ("per-page", "per_page", "select", "mailto", "rerank")]
+        forward_meta = [
+            (k, v) for k, v in params if k.lower() in OPENALEX_BENIGN_SINGLETON_PARAMS
+        ]
+        non_meta = [
+            (k, v)
+            for k, v in params
+            if k.lower() not in ("per-page", "per_page", "rerank")
+            and k.lower() not in OPENALEX_BENIGN_SINGLETON_PARAMS
+        ]
         if len(non_meta) == 1:
             k0, v0 = non_meta[0]
-            if k0 == "search":
+            kl0 = k0.lower()
+            if kl0 == "search":
                 dm = _DOI_BARE_RE.match(v0.strip())
                 if dm:
                     doi = dm.group(1)
                     return OpenAlexRoutePlan(
-                        optimized_path=f"/works/https://doi.org/{doi}",
+                        optimized_path=_format_path_with_params(
+                            f"/works/https://doi.org/{doi}", forward_meta
+                        ),
                         operation_class="SINGLETON",
                         credits=0,
                         cost_micro_usd=0,
                         rewritten=True,
                     )
-            elif k0 == "filter" and v0.lower().startswith("doi:") and "," not in v0 and "|" not in v0:
+            elif kl0 == "filter" and v0.lower().startswith("doi:") and "," not in v0 and "|" not in v0:
                 raw_doi = v0.split(":", 1)[1].strip()
                 dm = _DOI_BARE_RE.match(raw_doi)
                 if dm:
                     doi = dm.group(1)
                     return OpenAlexRoutePlan(
-                        optimized_path=f"/works/https://doi.org/{doi}",
+                        optimized_path=_format_path_with_params(
+                            f"/works/https://doi.org/{doi}", forward_meta
+                        ),
                         operation_class="SINGLETON",
                         credits=0,
                         cost_micro_usd=0,
@@ -327,8 +384,7 @@ def classify_and_optimize_openalex_path(
             has_search = True
         cleaned_params.append((k, v))
 
-    new_query = urlencode(cleaned_params, doseq=True)
-    opt_path = urlunsplit(("", "", route_path, new_query, ""))
+    opt_path = _format_path_with_params(route_path, cleaned_params)
 
     if has_search and has_rerank:
         credits = 20
@@ -353,15 +409,26 @@ def admit_openalex_dual_lock80(
     daily_used_credits: int,
     burst_5m_used_credits: int,
     call_credits: int,
+    has_api_key: bool = True,
 ) -> bool:
-    """Enforce dual Lock-80 on OpenAlex daily (8,000/10,000) & 5m ramp (800/1,000)."""
+    """Enforce tiered Lock-80 on OpenAlex daily (800/1,000 keyless vs 8,000/10,000 keyed) & 5m ramp.
+
+    Zero-credit singletons (`call_credits == 0`) always pass when counters are non-negative,
+    preventing starvation of free `/works/W...` and DOI singleton lookups when paid-credit
+    allowance is exhausted.
+    """
     d = _require_exact_int(daily_used_credits, "daily_used_credits")
     b = _require_exact_int(burst_5m_used_credits, "burst_5m_used_credits")
     c = _require_exact_int(call_credits, "call_credits")
+    if type(has_api_key) is not bool:
+        raise TypeError("has_api_key must be an exact bool")
     if d < 0 or b < 0 or c < 0:
         return False
+    if c == 0:
+        return True
+    daily_cap = OPENALEX_DAILY_FREE_CREDITS if has_api_key else OPENALEX_KEYLESS_DAILY_CREDITS
     return (
-        5 * (d + c) <= 4 * OPENALEX_DAILY_FREE_CREDITS
+        5 * (d + c) <= 4 * daily_cap
         and 5 * (b + c) <= 4 * OPENALEX_RAMP_5M_CREDITS
     )
 
@@ -414,6 +481,7 @@ def evaluate_scholarly_hub_response(
             "wait_sec": ra_sec,
             "remaining": 0,
             "bogus_2xx_retry_ignored": bogus_2xx_retry_ignored,
+            "budget_exhausted_paid_ops_blocked": True,
         }
 
     if "ratelimit" in norm:
@@ -428,6 +496,7 @@ def evaluate_scholarly_hub_response(
                     "remaining": hf.remaining,
                     "bucket": hf.bucket,
                     "bogus_2xx_retry_ignored": bogus_2xx_retry_ignored,
+                    "budget_exhausted_paid_ops_blocked": True,
                 }
             return {
                 "provider": prov,
@@ -436,14 +505,17 @@ def evaluate_scholarly_hub_response(
                 "remaining": hf.remaining,
                 "bucket": hf.bucket,
                 "bogus_2xx_retry_ignored": bogus_2xx_retry_ignored,
+                "budget_exhausted_paid_ops_blocked": False,
             }
 
     rem_raw = norm.get("x-ratelimit-remaining", "")
     rst_raw = norm.get("x-ratelimit-reset", "")
+    used_raw = norm.get("x-ratelimit-credits-used", "")
     rem_val = int(rem_raw) if _INT_RE.match(rem_raw) and int(rem_raw) >= 0 else 1
     rst_val = int(rst_raw) if _INT_RE.match(rst_raw) and int(rst_raw) >= 0 else 0
+    zero_credit_2xx = (200 <= s < 300) and used_raw == "0"
 
-    if s in (429, 503) or rem_val == 0:
+    if s in (429, 503) or (rem_val == 0 and not zero_credit_2xx):
         wait_s = resolve_reset_delta_sec(rst_val, now, cap) if rst_val > 0 else min(60, cap)
         return {
             "provider": prov,
@@ -451,6 +523,7 @@ def evaluate_scholarly_hub_response(
             "wait_sec": wait_s,
             "remaining": rem_val,
             "bogus_2xx_retry_ignored": bogus_2xx_retry_ignored,
+            "budget_exhausted_paid_ops_blocked": True,
         }
 
     return {
@@ -459,6 +532,7 @@ def evaluate_scholarly_hub_response(
         "wait_sec": 0,
         "remaining": rem_val,
         "bogus_2xx_retry_ignored": bogus_2xx_retry_ignored,
+        "budget_exhausted_paid_ops_blocked": rem_val == 0,
     }
 
 
@@ -477,6 +551,7 @@ def run_crn500_scholarly_hub_ablation(
     guarded_openalex_429s = 0
     naive_openalex_credits = 0
     guarded_openalex_credits = 0
+    guarded_singleton_zero_rem_served = 0
     naive_hf_429s = 0
     guarded_hf_429s = 0
     naive_crossref_429s = 0
@@ -502,30 +577,42 @@ def run_crn500_scholarly_hub_ablation(
         oa_burst_naive = 0
         oa_burst_guarded = 0
         oa_daily_guarded = 0
-        for _ in range(95):
+        seen_oa_ttl: set[str] = set()
+        for step_idx in range(185):
             draw = rng.random()
-            if draw < 0.45:
-                raw_path = "/works?search=10.5281/zenodo.24780738&rerank=true"
+            q_slot = step_idx % 160
+            if draw < 0.30:
+                raw_path = f"/works?search=10.5281/zenodo.{24780700 + q_slot}&rerank=true&select=id,title"
                 naive_c = 20
-            elif draw < 0.80:
-                raw_path = "/works?search=ruzsa+szemeredi&rerank=true"
+            elif draw < 0.85:
+                raw_path = f"/works?search=ruzsa+szemeredi+{q_slot}&rerank=true"
                 naive_c = 20
-            else:
-                raw_path = "/works?filter=publication_year:2026"
+            elif draw < 0.92:
+                raw_path = f"/works?filter=publication_year:2026&page={1 + (q_slot % 10)}"
                 naive_c = 1
+            else:
+                raw_path = f"/works/W{2741809800 + q_slot}?select=id,doi,publication_year"
+                naive_c = 0
 
             naive_openalex_credits += naive_c
-            if oa_burst_naive + naive_c > OPENALEX_RAMP_5M_CREDITS:
+            if naive_c > 0 and oa_burst_naive + naive_c > OPENALEX_KEYLESS_DAILY_CREDITS:
                 naive_openalex_429s += 1
             else:
                 oa_burst_naive += naive_c
 
             plan = classify_and_optimize_openalex_path(raw_path, allow_rerank=False)
-            if admit_openalex_dual_lock80(oa_daily_guarded, oa_burst_guarded, plan.credits):
+            if plan.optimized_path in seen_oa_ttl:
+                continue
+            if admit_openalex_dual_lock80(
+                oa_daily_guarded, oa_burst_guarded, plan.credits, has_api_key=False
+            ):
+                if plan.credits == 0 and oa_daily_guarded >= OPENALEX_KEYLESS_LOCK80_CREDITS:
+                    guarded_singleton_zero_rem_served += 1
                 oa_daily_guarded += plan.credits
                 oa_burst_guarded += plan.credits
                 guarded_openalex_credits += plan.credits
-                if oa_burst_guarded > OPENALEX_RAMP_5M_CREDITS:
+                seen_oa_ttl.add(plan.optimized_path)
+                if plan.credits > 0 and oa_daily_guarded > OPENALEX_KEYLESS_DAILY_CREDITS:
                     guarded_openalex_429s += 1
 
         hf_api_naive = 0
@@ -572,6 +659,7 @@ def run_crn500_scholarly_hub_ablation(
         "naive_openalex_credits": naive_openalex_credits,
         "guarded_openalex_credits": guarded_openalex_credits,
         "openalex_credit_saving_pct": credit_saving_pct,
+        "guarded_singleton_zero_rem_served": guarded_singleton_zero_rem_served,
         "naive_hf_429s": naive_hf_429s,
         "guarded_hf_429s": guarded_hf_429s,
         "naive_crossref_429s": naive_crossref_429s,
