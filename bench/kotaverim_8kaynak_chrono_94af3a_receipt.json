@@ -1,0 +1,45 @@
+{
+  "chrono_429_repeat_metrics": {
+    "chrono_preventable_429_in_scan2": 1,
+    "chrono_saved_latency_ms_in_scan2": 759.96,
+    "conditional_429_repeat_bps": 10000,
+    "conditional_429_repeat_prob": 1.0,
+    "inter_scan_delta_ms": 115000,
+    "jaccard_429_overlap": 1.0,
+    "new_429_from_healthy_bps": 0,
+    "overall_429_rate_bps": 1250,
+    "repeated_429_sources": [
+      "openalex"
+    ],
+    "scan1_429_count": 1,
+    "scan2_429_count": 1,
+    "total_429_probes": 2,
+    "total_probes": 16
+  },
+  "ed25519_pubkey": "fb8c465a3e6aaad7cac15727632ecf47b788751d043e3f20f6ca49e2801eee6a",
+  "is_id": "IS-K5-KOTAVERIM-PARETO-ED25519-CHRONO-94AF3A",
+  "konu_id": "KONU-5-FIRSAT-KOTA-RADARI",
+  "maliyet_usd": "0.0000 USD",
+  "merkle_root_ed25519_sig": "783811963dd13908b2e8adecc73c38fee2d9664b102dc997340cdf02bf29d64a3ef2c065d2aa679fde6ef4b0165da0d5e8f223ec2c17b35a3fecf87d9c8cc001",
+  "paket_kodu": "HIBRIT-KESIF-202612052135-94AF3A",
+  "rfc6962_merkle_root": "4ca7e41c4860d0e16e66054d1847b62f7aa584fd30ea9919386ea3d77f292b34",
+  "row_count": 16,
+  "scan1_class_counts": {
+    "kanitsiz": 1,
+    "pozitif_verimli": 3,
+    "sifir_getiri": 4
+  },
+  "scan1_pareto_frontier": [
+    "arxiv"
+  ],
+  "scan2_class_counts": {
+    "kanitsiz": 1,
+    "pozitif_verimli": 3,
+    "sifir_getiri": 4
+  },
+  "scan2_pareto_frontier": [
+    "hackernews",
+    "zenodo"
+  ],
+  "schema": "alplab.konu5.kotaverim.ed25519_chrono_receipt.v1"
+}
