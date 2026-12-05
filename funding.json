@@ -1,15 +1,15 @@
 {
-  "version": "v1.0.0",
+  "version": "v1.1.0",
   "entity": {
     "type": "individual",
     "role": "owner",
     "name": "Alp Albayrak",
-    "email": "alpalbayrak91@gmail.com",
+    "email": "alpalbayrak91-boop@users.noreply.github.com",
     "phone": "",
     "description": "Independent open-source software security, sequential monitoring, and formal verification engineer maintaining Drift-Watch, ProofGate, and WheelCap.",
     "webpageUrl": {
       "url": "https://github.com/alpalbayrak91-boop",
-      "wellKnown": ""
+      "wellKnown": "https://github.com/alpalbayrak91-boop/drift-watch/blob/main/.well-known/funding-manifest-urls"
     }
   },
   "projects": [
@@ -19,11 +19,11 @@
       "description": "Zero-dependency Python 3.10+ and Cloudflare Workers TypeScript sequential API, MCP, policy, and cloud quota drift radar (v4.1.0) with coprime Weyl HTTP 304 scheduling, Ville e-processes, RFC 8785 JCS and RFC 6962 Merkle transparency receipts, and Pure-Init Lean 4 soundness proofs.",
       "webpageUrl": {
         "url": "https://github.com/alpalbayrak91-boop/drift-watch",
-        "wellKnown": ""
+        "wellKnown": "https://github.com/alpalbayrak91-boop/drift-watch/blob/main/.well-known/funding-manifest-urls"
       },
       "repositoryUrl": {
         "url": "https://github.com/alpalbayrak91-boop/drift-watch",
-        "wellKnown": ""
+        "wellKnown": "https://github.com/alpalbayrak91-boop/drift-watch/blob/main/.well-known/funding-manifest-urls"
       },
       "licenses": [
         "spdx:MIT"
@@ -43,46 +43,61 @@
   "funding": {
     "channels": [
       {
+        "guid": "github-sponsors-channel",
+        "type": "payment-provider",
+        "address": "https://github.com/sponsors/alpalbayrak91-boop",
+        "description": "GitHub Sponsors open-source maintenance channel."
+      },
+      {
+        "guid": "aws-oss-credits-channel",
+        "type": "other",
+        "address": "https://github.com/alpalbayrak91-boop/drift-watch",
+        "description": "AWS Open Source Promotional Credits & NLnet Open Internet Stack grant allocation."
+      },
+      {
         "guid": "direct-bank-usd",
         "type": "bank",
-        "address": "Contact alpalbayrak91@gmail.com for USD SWIFT/wire details",
-        "description": "Direct USD bank transfer in maintainer name."
+        "address": "Contact alpalbayrak91-boop@users.noreply.github.com for USD SWIFT/wire details",
+        "description": "Direct USD grant or fellowship bank transfer in maintainer name."
       }
     ],
     "plans": [
       {
-        "guid": "drift-watch-core-10k",
+        "guid": "arm64-ci-and-formal-audit",
         "status": "active",
-        "name": "Drift-Watch Core & DriftBench-50 Maintenance",
+        "name": "ARM64 Graviton4 Lean 4 CI & Reproducible Benchmark Suite",
+        "description": "12-month continuous verification of Lean 4 (--trust=0) proofs and zero-dependency Python test suites.",
+        "amount": 1000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "aws-oss-credits-channel",
+          "github-sponsors-channel"
+        ]
+      },
+      {
+        "guid": "floss-fund-drift-watch-10k",
+        "status": "active",
+        "name": "Drift-Watch Core & DriftBench-50 Maintenance (FLOSS/fund Tier)",
         "description": "Annual maintenance of the zero-dependency Python 3.10+ and Cloudflare Workers sequential drift detectors, DriftBench-50 reproducibility suite, and RFC 6962/8785 receipt verifier.",
         "amount": 10000,
         "currency": "USD",
         "frequency": "yearly",
         "channels": [
-          "direct-bank-usd"
+          "direct-bank-usd",
+          "github-sponsors-channel"
         ]
       },
       {
-        "guid": "drift-watch-formal-25k",
+        "guid": "community-any-usd",
         "status": "active",
-        "name": "Drift-Watch Formal Kernel & Policy Guard Roadmap",
-        "description": "Annual expansion of Pure-Init Lean 4 soundness proofs for API sunset, quota cliff, and sequential e-process guards.",
-        "amount": 25000,
-        "currency": "USD",
-        "frequency": "yearly",
-        "channels": [
-          "direct-bank-usd"
-        ]
-      },
-      {
-        "guid": "community-support-usd",
-        "status": "active",
-        "name": "Open Community Support",
-        "description": "One-time USD support toward public benchmark maintenance and continuous integration.",
+        "name": "Open Goodwill Support",
+        "description": "Any one-time USD contribution toward public CI and documentation.",
         "amount": 0,
         "currency": "USD",
         "frequency": "one-time",
         "channels": [
+          "github-sponsors-channel",
           "direct-bank-usd"
         ]
       }
