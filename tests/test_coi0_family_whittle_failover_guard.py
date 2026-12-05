@@ -53,7 +53,7 @@ class TestCoi0FamilyWhittleFailoverGuard(unittest.TestCase):
     def test_01_kural3_zero_chr36_across_module_tests_and_lean(self) -> None:
         mod_path = REPO_ROOT / "src" / "drift_watch" / "coi0_family_whittle_failover_guard.py"
         tst_path = REPO_ROOT / "tests" / "test_coi0_family_whittle_failover_guard.py"
-        lean_path = REPO_ROOT / "formal" / "DriftWatchCoi0FamilyWhittleFailoverSoundness.lean"
+        lean_path = REPO_ROOT / "formal" / "coi0_whittle" / "DriftWatchCoi0FamilyWhittleFailoverSoundness.lean"
         for path in (mod_path, tst_path, lean_path):
             self.assertTrue(path.exists(), f"Missing expected file: {path}")
             text = path.read_text(encoding="utf-8")
