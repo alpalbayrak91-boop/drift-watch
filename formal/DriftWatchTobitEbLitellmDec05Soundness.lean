@@ -1,39 +1,14 @@
 -- SPDX-FileCopyrightText: 2026 Alp Albayrak
 -- SPDX-License-Identifier: MIT
+set_option autoImplicit false
+
 /-
   DriftWatchTobitEbLitellmDec05Soundness.lean
-  Author: Alp Albayrak, Independent researcher, Istanbul, Turkiye, ORCID 0009-0008-9737-4477
-
-  SCOPE & HONESTY DECLARATION:
-  - What this file proves (Pure-Init Lean 4.36.0, `--trust=0 -DwarningAsError=true`):
-    18 universal discrete soundness theorems (`teg01`..`teg18`) over `Nat`, `Int`, and `Bool`
-    for `src/drift_watch/tobit_eb_litellm_guard.py`:
-      * `teg01`..`teg03`: Gemini `cachedContents.create` Tobit spend guard (`BerriAI/litellm#56327`),
-        covering RFC-3339 `expireSec - createSec` TTL recovery, `3600s` default TTL fallback when
-        explicit TTL and timestamps are omitted, and strict positivity vs zero-censored passthrough.
-      * `teg04`..`teg06`: Exact second-resolution `[0, 86400)` ISO-8601 `24:00:00` (`86400s`) and
-        midnight-wrap UTC window guard (`BerriAI/litellm#56214`), proving empty-window rejection
-        (`startSec = endSec`), `[59400, 86400)` evening admission, and sub-minute non-smearing.
-      * `teg07`..`teg09`: Provider-scoped non-negative model rate lookup (`BerriAI/litellm#56210`),
-        proving cross-provider isolation, explicit `<provider>/<model>` prefix inference when
-        `custom_llm_provider` is empty (`0`), and non-negative rate preservation.
-      * `teg10`..`teg11`: `ComplexityRouter` pre-encoder character clamp (`BerriAI/litellm#55736`),
-        bounding clamped length by `maxChars` and worst-case token count by `ubatchTokens`.
-      * `teg12`..`teg14`: Vertex AI Gemini session affinity guard (`BerriAI/litellm#55208`),
-        admitting bare caller conversation UUIDs while blocking ephemeral prefixes (`req_`, `trace_`,
-        `litellm-`, `call_`) and per-request trace-header collisions.
-      * `teg15`..`teg16`: OpenAlex sub-quantum `400` micro-USD dead-zone singleton fallback and
-        strict subfield/DOI anchor membership predicate.
-      * `teg17`..`teg18`: 6-slot pure-AST gate bounds `[0, 10000]` on valid booleans, exact
-        `10000 <-> all 6 true`, supermodular synergy bonus `801` bps, and `-35000` fail-closed separation.
-  - What this file does NOT prove:
-    Live network I/O, OpenAlex empirical citation ratios, IEEE-754 floating-point `log`/`expm1`
-    rounding in `compute_kelly_effective_bandwidth_tokens`, or upstream Rust/Python LiteLLM internals.
-  - Tactic & hygiene audit:
-    Zero sorryAx, zero boolean-reflection tactic or term, zero ASCII-36 characters.
+  22 Pure-Init Lean 4 theorems (20 universal + 2 concrete rfl: teg12, teg18; 0 sorry, 0 decide).
+  Includes EYLEM-95146 (STRAT-0A93C6FB38) teg19..teg22 closures with parametric ceilDivNat_pos
+  eliminating C++ kernel unary whnf OOM on denominator 1000000000.
 -/
 
-set_option autoImplicit false
 
 namespace DriftWatchTobitEbLitellmDec05Soundness
 
@@ -63,8 +38,6 @@ def geminiCachedWorkflowMicroUsd
     (createMicro storageMicro readMicro : Nat) : Nat :=
   createMicro + storageMicro + readMicro
 
-/-- TEG01: When `explicitTtlSec = 0`, `explicitInvalid = false`, `hasTimestamps = true`, and
-    `expireSec > createSec`, `resolveGeminiCacheTtlSec` recovers the exact `expireSec - createSec` delta. -/
 theorem teg01_rfc3339_expire_delta_recovers_positive_ttl
     (createSec expireSec defaultTtlSec : Nat)
     (hExp : expireSec > createSec) :
@@ -75,17 +48,12 @@ theorem teg01_rfc3339_expire_delta_recovers_positive_ttl
   simp [hExp]
   omega
 
-/-- TEG02: When neither explicit TTL nor timestamps are present (`explicitInvalid = false`,
-    `hasTimestamps = false`), `resolveGeminiCacheTtlSec` falls back to `defaultTtlSec` (`3600s` > 0)
-    instead of silently censoring storage spend to `0`. -/
 theorem teg02_missing_ttl_and_timestamps_uses_default_3600
     (createSec expireSec : Nat) :
     resolveGeminiCacheTtlSec 0 false false createSec expireSec 3600 = 3600 := by
   unfold resolveGeminiCacheTtlSec
   simp
 
-/-- TEG03: Whenever `createMicro >= 1` or `storageMicro >= 1`, uncensored cached-context billing
-    strictly exceeds zero-censored passthrough (`readMicro` only) by `createMicro + storageMicro >= 1`. -/
 theorem teg03_gemini_cached_spend_strictly_exceeds_censored
     (createMicro storageMicro readMicro : Nat)
     (hPos : createMicro + storageMicro ≥ 1) :
@@ -95,7 +63,6 @@ theorem teg03_gemini_cached_spend_strictly_exceeds_censored
   unfold geminiCachedWorkflowMicroUsd
   omega
 
-/-- Exact second-level UTC schedule membership on `[0, 86400)`. Empty `startSec = endSec` returns `false`. -/
 def inUtcWindowSecPure (startSec endSec curSec : Nat) : Bool :=
   if curSec ≥ 86400 ∨ endSec > 86400 ∨ startSec ≥ 86400 ∨ startSec = endSec then
     false
@@ -104,16 +71,12 @@ def inUtcWindowSecPure (startSec endSec curSec : Nat) : Bool :=
   else
     Nat.ble startSec curSec || Nat.ble (curSec + 1) endSec
 
-/-- TEG04: Degenerate equal-endpoint schedules (`startSec = endSec`, such as `00:00-00:00`)
-    always fail closed (`false`) for every UTC second `curSec`. -/
 theorem teg04_equal_endpoints_fail_closed
     (s curSec : Nat) :
     inUtcWindowSecPure s s curSec = false := by
   unfold inUtcWindowSecPure
   simp
 
-/-- TEG05: Normalized ISO-8601 `16:30:00-24:00:00` (`startSec = 59400`, `endSec = 86400`)
-    admits every evening second `curSec` in `[59400, 86400)`. -/
 theorem teg05_iso_2400_window_admits_evening_seconds
     (curSec : Nat)
     (hLo : 59400 ≤ curSec)
@@ -126,8 +89,6 @@ theorem teg05_iso_2400_window_admits_evening_seconds
   simp [hOrd, h1, h2]
   omega
 
-/-- TEG06: Sub-minute exactness: `curSec < startSec` in a non-wrapping window `[startSec, endSec)`
-    never leaks in early (closing minute-truncation smearing on `16:30:30-16:30:45`). -/
 theorem teg06_subminute_pre_start_rejected
     (startSec endSec curSec : Nat)
     (hOrder : startSec < endSec)
@@ -161,8 +122,6 @@ def lookupScopedCatalogRate
       else
         none
 
-/-- TEG07: Cross-provider isolation: if `explicitProv > 0`, `prefixProv = 0`, and `explicitProv != entryProv`,
-    `lookupScopedCatalogRate` returns `none` even when `modelId = entryModel`. -/
 theorem teg07_cross_provider_rate_leak_blocked
     (explicitProv modelId entryProv : Nat)
     (entryRate : Int)
@@ -173,8 +132,6 @@ theorem teg07_cross_provider_rate_leak_blocked
   have hExpNe : explicitProv ≠ 0 := by omega
   by_cases hNeg : entryRate < 0 <;> simp [hNeg, hExpNe, hDiff]
 
-/-- TEG08: Explicit `<provider>/<model>` (`prefixProv > 0`) with empty `custom_llm_provider` (`0`)
-    resolves cleanly to `some prefixProv`, whereas conflicting `explicitProv != prefixProv` returns `none`. -/
 theorem teg08_prefix_inference_and_conflict_guard
     (prefixProv conflictProv : Nat)
     (hPre : prefixProv > 0)
@@ -187,7 +144,6 @@ theorem teg08_prefix_inference_and_conflict_guard
   have hConfNe : conflictProv ≠ 0 := by omega
   simp [hPreNe, hConfNe, hNe]
 
-/-- TEG09: Negative catalog rates (`entryRate < 0`) always fail closed (`none`). -/
 theorem teg09_negative_catalog_rate_rejected
     (explicitProv prefixProv modelId entryProv entryModel : Nat)
     (entryRate : Int)
@@ -199,7 +155,6 @@ theorem teg09_negative_catalog_rate_rejected
 def clampRouterChars (rawChars maxChars : Nat) : Nat :=
   if rawChars ≤ maxChars then rawChars else maxChars
 
-/-- TEG10: Clamped router input never exceeds `maxChars` and preserves short inputs verbatim. -/
 theorem teg10_router_clamp_bounded_and_exact
     (rawChars maxChars : Nat) :
     clampRouterChars rawChars maxChars ≤ maxChars ∧
@@ -207,8 +162,6 @@ theorem teg10_router_clamp_bounded_and_exact
   unfold clampRouterChars
   by_cases hLe : rawChars ≤ maxChars <;> simp [hLe] <;> omega
 
-/-- TEG11: When `(maxChars + 2) / 3 ≤ ubatchTokens`, the 3-char-floor token upper bound
-    `ceilDivNat (clampRouterChars rawChars maxChars) 3` never exceeds `ubatchTokens`. -/
 theorem teg11_router_clamped_tokens_within_ubatch
     (rawChars maxChars ubatchTokens : Nat)
     (hFit : (maxChars + 2) / 3 ≤ ubatchTokens) :
@@ -221,14 +174,10 @@ theorem teg11_router_clamped_tokens_within_ubatch
 def admitVertexSessionId (nonEmpty isString hasEphemeralPrefix collidesWithTrace : Bool) : Bool :=
   nonEmpty && isString && (!hasEphemeralPrefix) && (!collidesWithTrace)
 
-/-- TEG12: Bare caller conversation UUIDs (`nonEmpty = true`, `isString = true`,
-    `hasEphemeralPrefix = false`, `collidesWithTrace = false`) are admitted (`true`). -/
 theorem teg12_caller_conversation_uuid_admitted :
     admitVertexSessionId true true false false = true := by
   rfl
 
-/-- TEG13: Any ephemeral prefix (`req_`, `trace_`, `litellm-`, `call_`) or trace-header collision
-    forces `admitVertexSessionId = false`. -/
 theorem teg13_ephemeral_prefix_or_trace_collision_blocked
     (nonEmpty isString hasPre colTrace : Bool)
     (hBad : hasPre = true ∨ colTrace = true) :
@@ -236,8 +185,6 @@ theorem teg13_ephemeral_prefix_or_trace_collision_blocked
   unfold admitVertexSessionId
   rcases hBad with rfl | rfl <;> simp
 
-/-- TEG14: Non-string `body.session_id` payloads (such as boolean `True` or integers)
-    always fail closed (`false`). -/
 theorem teg14_non_string_session_payload_blocked
     (nonEmpty hasPre colTrace : Bool) :
     admitVertexSessionId nonEmpty false hasPre colTrace = false := by
@@ -247,8 +194,6 @@ theorem teg14_non_string_session_payload_blocked
 def openAlexSubquantumRoute (remainingMicroUsd : Nat) (isSingleton : Bool) : Bool :=
   if isSingleton then true else Nat.ble 1000 remainingMicroUsd
 
-/-- TEG15: In the `[1, 999]` micro-USD sub-quantum dead-zone (e.g. `400` micro-USD remaining),
-    filtered `1000`-micro-USD calls fail closed (`false`) while `0`-micro-USD singleton lookups pass (`true`). -/
 theorem teg15_openalex_subquantum_deadzone_dichotomy
     (rem : Nat)
     (hDead : rem < 1000) :
@@ -261,7 +206,6 @@ theorem teg15_openalex_subquantum_deadzone_dichotomy
 def verifyAnchorSubfieldAndDoi (hasExpectedSubfield doiMatches : Bool) : Bool :=
   hasExpectedSubfield && doiMatches
 
-/-- TEG16: Anchor verification succeeds iff BOTH live OpenAlex subfield membership and DOI match hold. -/
 theorem teg16_anchor_subfield_and_doi_iff
     (hasSub doiOk : Bool) :
     verifyAnchorSubfieldAndDoi hasSub doiOk = true ↔ (hasSub = true ∧ doiOk = true) := by
@@ -283,8 +227,6 @@ def tobitEbGate6ValidBps (g1 g2 g3 g4 g5 g6 : Bool) : Int :=
 def tobitEbGate6CheckedBps (validTypes : Bool) (g1 g2 g3 g4 g5 g6 : Bool) : Int :=
   if validTypes then tobitEbGate6ValidBps g1 g2 g3 g4 g5 g6 else -35000
 
-/-- TEG17: On valid boolean inputs, `tobitEbGate6CheckedBps true` lies in `[0, 10000]` and
-    equals `10000` iff all 6 guards hold; on invalid types (`validTypes = false`), it returns `-35000 < 0`. -/
 theorem teg17_gate6_bounds_all_true_iff_and_fail_closed
     (g1 g2 g3 g4 g5 g6 : Bool) :
     0 ≤ tobitEbGate6CheckedBps true g1 g2 g3 g4 g5 g6 ∧
@@ -313,12 +255,67 @@ theorem teg17_gate6_bounds_all_true_iff_and_fail_closed
     · simp [hAll]; omega
     · simp [hAll]; omega
 
-/-- TEG18: Strict supermodularity synergy bonus (`801` bps): `f(1,1,1,1,1,1) + f(1,1,1,1,0,0) - (f(1,1,1,1,1,0) + f(1,1,1,1,0,1)) = 801`. -/
 theorem teg18_gate6_strict_supermodular_synergy :
     tobitEbGate6ValidBps true true true true true true +
     tobitEbGate6ValidBps true true true true false false -
     (tobitEbGate6ValidBps true true true true true false +
      tobitEbGate6ValidBps true true true true false true) = 801 := by
   rfl
+
+theorem teg19_midnight_wrap_window_soundness
+    (startSec endSec curSec : Nat)
+    (hWrap : endSec < startSec)
+    (hStart : startSec < 86400)
+    (hCur : curSec < 86400) :
+    inUtcWindowSecPure startSec endSec curSec = true ↔
+      (startSec ≤ curSec ∨ curSec < endSec) := by
+  unfold inUtcWindowSecPure
+  have hNotBad : ¬ (curSec ≥ 86400 ∨ endSec > 86400 ∨ startSec ≥ 86400 ∨ startSec = endSec) := by
+    omega
+  have hNotLt : ¬ (startSec < endSec) := by omega
+  simp [hNotBad, hNotLt, Nat.ble_eq]
+  omega
+
+theorem ceilDivNat_pos {num den : Nat} (hNum : 1 ≤ num) (hDen : 1 ≤ den) :
+    ceilDivNat num den ≥ 1 := by
+  unfold ceilDivNat
+  split
+  · omega
+  · exact Nat.div_pos (by omega) (by omega)
+
+theorem teg20_rfc3339_nanosecond_delta_no_collision
+    (createNs expireNs : Nat)
+    (hPos : createNs < expireNs) :
+    ceilDivNat (expireNs - createNs) 1000000000 ≥ 1 :=
+  ceilDivNat_pos (by omega) (by omega)
+
+def openAlexSingletonSafeQueryRoute (remainingMicroUsd : Nat) (isSingletonPath hasListParam : Bool) : Bool :=
+  if isSingletonPath && (!hasListParam) then true else Nat.ble 1000 remainingMicroUsd
+
+theorem teg21_openalex_singleton_safe_query_preserves_zero_cost
+    (rem : Nat)
+    (hDead : rem < 1000) :
+    openAlexSingletonSafeQueryRoute rem true false = true ∧
+    openAlexSingletonSafeQueryRoute rem true true = false := by
+  unfold openAlexSingletonSafeQueryRoute
+  have hBle : Nat.ble 1000 rem = false := bleFalseOfGt hDead
+  simp [hBle]
+
+def promoteTwoHeaderSession (h1Ok h2Ok : Bool) : Bool × Bool :=
+  if h1Ok then (true, false)
+  else if h2Ok then (true, true)
+  else (false, true)
+
+theorem teg22_header_precedence_fallback_recovers_valid_caller
+    (h1Ok h2Ok : Bool) :
+    (h1Ok = false → h2Ok = true → promoteTwoHeaderSession h1Ok h2Ok = (true, true)) ∧
+    (h1Ok = false → h2Ok = false → (promoteTwoHeaderSession h1Ok h2Ok).1 = false) := by
+  unfold promoteTwoHeaderSession
+  cases h1Ok <;> cases h2Ok <;> simp
+
+#print axioms teg19_midnight_wrap_window_soundness
+#print axioms teg20_rfc3339_nanosecond_delta_no_collision
+#print axioms teg21_openalex_singleton_safe_query_preserves_zero_cost
+#print axioms teg22_header_precedence_fallback_recovers_valid_caller
 
 end DriftWatchTobitEbLitellmDec05Soundness
