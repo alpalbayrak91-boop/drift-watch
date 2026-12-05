@@ -29,6 +29,13 @@ sisirimi, tum teoremlerde evrensel niceleyiciler ile) su 12 teoremi kanitlar:
    `t11_gate_strict_monotone_slot1`, `t12_gate_supermodular_second_diff`: 5-yuvali kapi
    modelinin `< 60` taban reddi (`-27000`), `[60..100]^5` uzerinde `>= 63000` alt siniri,
    kesin monotonlugu ve tam `2 * ((a2 - a1) * (b2 - b1))` supermoduler ikinci fark ozdesligi.
+10. `t13_redirect_target_idempotent`, `t14_jan01_flash_paid_numerator_exact_double`,
+    `t15_firecrawl_lockdown_waives_zdr_and_miss_is_unit`, `t16_openrouter_expiration_fail_closed`:
+    Genisletilmis model kumesinde kanonik yonlendirme hedefinin tam es-kuvvetliligi (idempotence),
+    2027-01-01 sonrasi ucretli Gemini 3.8/3.6 Flash tarife payinin 2 kat ozdesligi,
+    Firecrawl `lockdown = true` kipinde `+1` ZDR ek ucretinin muaf tutulmasi ve onbellek
+    iskasinda (`cacheHit = false`) sayfa basi `1` kredi kesilmesi, ve OpenRouter `expiration_date`
+    kesiminde fail-closed engel.
 
 ## NEYI KANITLAMAZ (What This File Does NOT Prove — Honest Scope Boundary)
 1. Bu dosya Lean icindeki **spesifikasyon modelini** dogrular; CPython calisma zamaninin AST/bellek
@@ -338,5 +345,90 @@ theorem t12_gate_supermodular_second_diff
 #print axioms t10_gate_active_box_lower_bound
 #print axioms t11_gate_strict_monotone_slot1
 #print axioms t12_gate_supermodular_second_diff
+
+inductive ExtendedModelReq where
+  | gemini25Pro
+  | gemini25Flash
+  | gemini38Flash
+  | gemini35FlashLite
+  | gemini4Hydrogen
+  | gemini4Argon
+  | gemini4Carbon
+  | gemini4Neon
+  deriving Repr, DecidableEq
+
+def canonicalRedirectTarget (m : ExtendedModelReq) (nowEp : Nat) : ExtendedModelReq :=
+  match m with
+  | .gemini25Pro =>
+      if decide (nov30IntroEndEpoch <= nowEp) then .gemini38Flash else .gemini25Pro
+  | .gemini25Flash =>
+      if decide (nov30IntroEndEpoch <= nowEp) then .gemini35FlashLite else .gemini25Flash
+  | .gemini4Argon =>
+      if decide (dec15ArgonRedirectEpoch <= nowEp) then .gemini4Carbon else .gemini4Argon
+  | other => other
+
+theorem t13_redirect_target_idempotent
+    (m : ExtendedModelReq) (nowEp : Nat) :
+    canonicalRedirectTarget (canonicalRedirectTarget m nowEp) nowEp =
+      canonicalRedirectTarget m nowEp := by
+  cases m with
+  | gemini25Pro =>
+      by_cases h : nov30IntroEndEpoch <= nowEp <;> simp [canonicalRedirectTarget, h]
+  | gemini25Flash =>
+      by_cases h : nov30IntroEndEpoch <= nowEp <;> simp [canonicalRedirectTarget, h]
+  | gemini4Argon =>
+      by_cases h : dec15ArgonRedirectEpoch <= nowEp <;> simp [canonicalRedirectTarget, h]
+  | gemini38Flash => rfl
+  | gemini35FlashLite => rfl
+  | gemini4Hydrogen => rfl
+  | gemini4Carbon => rfl
+  | gemini4Neon => rfl
+
+def flashPreJan01Numerator (uIn cIn outTok : Nat) : Nat :=
+  250000 * uIn + 25000 * cIn + 1500000 * outTok
+
+def flashPostJan01Numerator (uIn cIn outTok : Nat) : Nat :=
+  500000 * uIn + 50000 * cIn + 3000000 * outTok
+
+theorem t14_jan01_flash_paid_numerator_exact_double
+    (uIn cIn outTok : Nat) :
+    flashPostJan01Numerator uIn cIn outTok = 2 * flashPreJan01Numerator uIn cIn outTok := by
+  unfold flashPostJan01Numerator flashPreJan01Numerator
+  omega
+
+def v2ScrapeLockdownCredits
+    (pages : Nat) (json lockdown pii inj zdr cacheHit : Bool) : Nat :=
+  if lockdown && !cacheHit then
+    pages
+  else
+    let addons :=
+      (if json then 1 else 0) +
+      (if lockdown then 1 else 0) +
+      (if inj then 1 else 0) +
+      (if pii then 1 else 0)
+    let zdrSurcharge := if zdr && !lockdown then 1 else 0
+    pages * (1 + 4 * addons + zdrSurcharge)
+
+theorem t15_firecrawl_lockdown_waives_zdr_and_miss_is_unit
+    (pages : Nat) (json pii inj zdr : Bool) :
+    v2ScrapeLockdownCredits pages json true pii inj true true =
+      v2ScrapeLockdownCredits pages json true pii inj false true ∧
+    v2ScrapeLockdownCredits pages json true pii inj zdr false = pages := by
+  unfold v2ScrapeLockdownCredits
+  simp
+
+def openRouterNotExpired (hasExp : Bool) (expDay nowDay : Nat) : Bool :=
+  if hasExp && decide (expDay <= nowDay) then false else true
+
+theorem t16_openrouter_expiration_fail_closed
+    (expDay nowDay : Nat) (hExp : expDay <= nowDay) :
+    openRouterNotExpired true expDay nowDay = false := by
+  unfold openRouterNotExpired
+  simp [hExp]
+
+#print axioms t13_redirect_target_idempotent
+#print axioms t14_jan01_flash_paid_numerator_exact_double
+#print axioms t15_firecrawl_lockdown_waives_zdr_and_miss_is_unit
+#print axioms t16_openrouter_expiration_fail_closed
 
 end DriftWatchGemini4ArgonDec15Soundness

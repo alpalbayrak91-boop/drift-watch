@@ -177,5 +177,70 @@ class Gemini4ArgonDec15RedirectGuardTests(unittest.TestCase):
         self.assertLess(rep["neon_migrated_usd"], rep["guarded_bounded_carbon_usd"])
 
 
+    def test_06_idempotent_redirect_targets_models_prefix_jan01_2x_and_dec18_tts(self) -> None:
+        from drift_watch.gemini4_argon_dec15_redirect_guard import (
+            GEMINI_DEC18_PREVIEW_TTS_SHUTDOWN_EPOCH_UTC,
+            GEMINI_JAN01_FLASH_2X_EPOCH_UTC,
+            normalize_gemini_model_id,
+        )
+
+        self.assertEqual(normalize_gemini_model_id("models/gemini-4-argon-high"), "gemini-4-argon-high")
+        r1 = evaluate_gemini_dec2026_model_route(
+            requested_model="models/gemini-2.5-pro",
+            now_epoch_utc=GEMINI_NOV30_INTRO_END_EPOCH_UTC + 10,
+            strict_non_flash=False,
+        )
+        self.assertTrue(r1.allowed)
+        self.assertEqual(r1.effective_model, "gemini-3.8-flash")
+        r2 = evaluate_gemini_dec2026_model_route(
+            requested_model=r1.effective_model,
+            now_epoch_utc=GEMINI_NOV30_INTRO_END_EPOCH_UTC + 10,
+            strict_non_flash=False,
+        )
+        self.assertTrue(r2.allowed)
+        self.assertEqual(r2.effective_model, "gemini-3.8-flash")
+
+        r_hyd = evaluate_gemini_dec2026_model_route(
+            requested_model="models/gemini-4-hydrogen",
+            now_epoch_utc=GEMINI_ARGON_DEC15_REDIRECT_EPOCH_UTC,
+            zero_cash_strict=True,
+            strict_non_flash=True,
+        )
+        self.assertTrue(r_hyd.allowed)
+        self.assertEqual(r_hyd.effective_model, "gemini-4-hydrogen")
+        self.assertEqual(r_hyd.worst_case_cost_micro_usd, 0)
+
+        pre_jan = evaluate_gemini_dec2026_model_route(
+            requested_model="gemini-3.8-flash",
+            now_epoch_utc=GEMINI_JAN01_FLASH_2X_EPOCH_UTC - 1,
+            uncached_input_tokens=1_000_000,
+            max_output_tokens=10_000,
+            has_paid_billing=True,
+            zero_cash_strict=False,
+            strict_non_flash=False,
+        )
+        post_jan = evaluate_gemini_dec2026_model_route(
+            requested_model="gemini-3.8-flash",
+            now_epoch_utc=GEMINI_JAN01_FLASH_2X_EPOCH_UTC,
+            uncached_input_tokens=1_000_000,
+            max_output_tokens=10_000,
+            has_paid_billing=True,
+            zero_cash_strict=False,
+            strict_non_flash=False,
+        )
+        self.assertTrue(pre_jan.allowed)
+        self.assertTrue(post_jan.allowed)
+        self.assertEqual(post_jan.worst_case_cost_micro_usd, 2 * pre_jan.worst_case_cost_micro_usd)
+
+        tts_dec = evaluate_gemini_dec2026_model_route(
+            requested_model="models/gemini-3.1-flash-tts-preview",
+            now_epoch_utc=GEMINI_DEC18_PREVIEW_TTS_SHUTDOWN_EPOCH_UTC,
+            strict_non_flash=False,
+        )
+        self.assertFalse(tts_dec.allowed)
+        self.assertEqual(tts_dec.effective_model, "gemini-3.8-flash-tts")
+        self.assertEqual(tts_dec.reason_code, "BLOCKED_PREVIEW_TTS_SHUTDOWN_DEC18")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -121,8 +121,15 @@ def compute_v2_scrape_json_security_credits(
     check_prompt_injection: bool = False,
     redact_pii: bool = False,
     zero_data_retention: bool = False,
+    cache_hit: bool = True,
+    waive_lockdown_zdr: bool = False,
 ) -> int:
-    """Computes exact `/v2/scrape` credits including `+4` per JSON/security addon and `+1` for Enterprise ZDR."""
+    """Computes `/v2/scrape` credits (conservative pre-escrow by default; settled ZDR waiver when `waive_lockdown_zdr=True`).
+
+    Per https://docs.firecrawl.dev/features/lockdown:
+    - Settled billing (`waive_lockdown_zdr=True`) waives `+1` ZDR under `lockdown=True`.
+    - Under `lockdown=True` and `cache_hit=False` (`SCRAPE_LOCKDOWN_CACHE_MISS`), charge is `1` credit/page.
+    """
     p = _strict_pos_int(pages, "pages")
     for fname, fval in (
         ("json_mode", json_mode),
@@ -130,13 +137,17 @@ def compute_v2_scrape_json_security_credits(
         ("check_prompt_injection", check_prompt_injection),
         ("redact_pii", redact_pii),
         ("zero_data_retention", zero_data_retention),
+        ("cache_hit", cache_hit),
+        ("waive_lockdown_zdr", waive_lockdown_zdr),
     ):
         if type(fval) is not bool:
             raise TypeError(f"{fname} must be strict bool")
+    if lockdown and not cache_hit:
+        return p
     addons = (1 if json_mode else 0) + (1 if lockdown else 0) + (
         1 if check_prompt_injection else 0
     ) + (1 if redact_pii else 0)
-    zdr_surcharge = 1 if zero_data_retention else 0
+    zdr_surcharge = 1 if (zero_data_retention and not (lockdown and waive_lockdown_zdr)) else 0
     return p * (1 + 4 * addons + zdr_surcharge)
 
 
@@ -581,3 +592,92 @@ def sanitize_openrouter_chat_payload(
         prov_copy["allow_fallbacks"] = False
         out["provider"] = prov_copy
     return out
+
+
+FIRECRAWL_MIN_SAFE_MCP_VERSION: Tuple[int, int, int] = (3, 23, 7)
+DEPRECATED_SPARK1_AGENT_MODELS: FrozenSet[str] = frozenset({"spark-1-mini", "spark-1-pro"})
+OPENROUTER_DEC2026_EXPIRING_MODELS: Dict[str, str] = {
+    "openai/gpt-5.1": "2026-12-11",
+    "openai/gpt-5.1-chat": "2026-12-11",
+    "openai/gpt-5.1-codex": "2026-12-11",
+    "openai/gpt-5.1-codex-max": "2026-12-11",
+    "openai/gpt-5.1-codex-mini": "2026-12-11",
+    "openai/gpt-5-codex": "2026-12-11",
+    "openai/gpt-5-image": "2026-12-11",
+    "openai/gpt-5-image-mini": "2026-12-11",
+    "openai/gpt-5-pro": "2026-12-11",
+    "openai/o3-deep-research": "2026-12-11",
+    "openai/o4-mini-deep-research": "2026-12-11",
+    "openai/gpt-4o-audio-preview": "2026-12-11",
+    "xiaomi/mimo-v2-flash": "2026-12-22",
+    "moonshotai/kimi-k2-thinking": "2026-12-31",
+    "minimax/minimax-m2": "2026-12-31",
+    "z-ai/glm-4.6": "2026-12-31",
+    "z-ai/glm-4.6v": "2026-12-31",
+    "bytedance-seed/seed-1.6": "2026-12-31",
+    "bytedance-seed/seed-1.6-flash": "2026-12-31",
+    "inception/mercury-coder": "2027-01-31",
+    "inception/mercury": "2027-01-31",
+}
+
+
+def normalize_firecrawl_agent_and_mcp_guard(
+    agent_model: str = "spark-2",
+    mcp_version: Optional[str] = None,
+    now_epoch_utc: int = FIRECRAWL_DEC10_CUTOVER_EPOCH_UTC,
+) -> Tuple[bool, str, str]:
+    """Normalizes deprecated `spark-1-*` -> `spark-2` and blocks `firecrawl-mcp < 3.23.7` post-Dec-10."""
+    if not isinstance(agent_model, str):
+        raise TypeError("agent_model must be str")
+    ep = _strict_nonneg_int(now_epoch_utc, "now_epoch_utc")
+    if mcp_version is not None:
+        if not isinstance(mcp_version, str):
+            raise TypeError("mcp_version must be str")
+        ver_clean = mcp_version.strip().lstrip("vV").split("-", 1)[0]
+        parts = ver_clean.split(".")
+        if len(parts) < 3 or not all(p.isdigit() for p in parts[:3]):
+            return False, "", "BLOCKED_INVALID_FIRECRAWL_MCP_VERSION"
+        ver_tuple = (int(parts[0]), int(parts[1]), int(parts[2]))
+        if ep >= FIRECRAWL_DEC10_CUTOVER_EPOCH_UTC and ver_tuple < FIRECRAWL_MIN_SAFE_MCP_VERSION:
+            return False, "", "BLOCKED_FIRECRAWL_MCP_BELOW_3_23_7"
+    m = agent_model.strip().lower()
+    if m in DEPRECATED_SPARK1_AGENT_MODELS:
+        return True, "spark-2", "REDIRECTED_SPARK1_TO_SPARK2"
+    if m == "spark-2":
+        return True, "spark-2", "OK_SPARK2_CANONICAL"
+    return False, m, "UNSUPPORTED_FIRECRAWL_AGENT_MODEL"
+
+
+def evaluate_openrouter_expiration_and_suffix(
+    model_id: str,
+    now_date_iso: str,
+    metadata_expiration_date: Optional[str] = None,
+) -> Tuple[bool, str, str, Dict[str, Any]]:
+    """Blocks OpenRouter models at/after `expiration_date` and canonicalizes deprecated `:online`/`:thinking`/`:extended` suffixes."""
+    if not isinstance(model_id, str) or not model_id.strip():
+        raise ValueError("model_id must be non-empty str")
+    if not isinstance(now_date_iso, str) or len(now_date_iso.strip()) < 10:
+        raise ValueError("now_date_iso must be YYYY-MM-DD")
+    now_day = now_date_iso.strip()[:10]
+    raw = model_id.strip()
+    extra_params: Dict[str, Any] = {}
+    base = raw
+    if base.endswith(":online"):
+        base = base[: -len(":online")]
+        extra_params["plugins"] = [{"id": "web"}]
+    elif base.endswith(":thinking"):
+        base = base[: -len(":thinking")]
+        extra_params["reasoning"] = {"enabled": True}
+    elif base.endswith(":extended"):
+        base = base[: -len(":extended")]
+        extra_params["context_hint"] = "extended_deprecated_migrated"
+
+    exp = (
+        metadata_expiration_date.strip()[:10]
+        if isinstance(metadata_expiration_date, str) and len(metadata_expiration_date.strip()) >= 10
+        else OPENROUTER_DEC2026_EXPIRING_MODELS.get(base.lower())
+    )
+    if exp is not None and now_day >= exp:
+        return False, base, f"BLOCKED_OPENROUTER_MODEL_EXPIRED_{exp}", extra_params
+    code = "OK_SUFFIX_MIGRATED" if extra_params else "OK_ACTIVE_OPENROUTER_MODEL"
+    return True, base, code, extra_params

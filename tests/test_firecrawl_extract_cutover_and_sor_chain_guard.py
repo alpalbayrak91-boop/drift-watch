@@ -171,5 +171,56 @@ class TestFirecrawlExtractCutoverAndSorChainGuard(unittest.TestCase):
                 self.assertNotIn(chr(36), txt, rel)
 
 
+    def test_07_lockdown_zdr_waiver_cache_miss_mcp_and_openrouter_dec11_expiry(self) -> None:
+        from drift_watch.firecrawl_extract_cutover_and_sor_chain_guard import (
+            evaluate_openrouter_expiration_and_suffix,
+            normalize_firecrawl_agent_and_mcp_guard,
+        )
+
+        c_with_zdr = compute_v2_scrape_json_security_credits(
+            pages=2,
+            json_mode=True,
+            lockdown=True,
+            zero_data_retention=True,
+            cache_hit=True,
+            waive_lockdown_zdr=True,
+        )
+        c_no_zdr = compute_v2_scrape_json_security_credits(
+            pages=2, json_mode=True, lockdown=True, zero_data_retention=False, cache_hit=True
+        )
+        self.assertEqual(c_with_zdr, c_no_zdr)
+        self.assertEqual(c_with_zdr, 18)
+        self.assertEqual(
+            compute_v2_scrape_json_security_credits(
+                pages=3, json_mode=True, lockdown=True, zero_data_retention=True, cache_hit=False
+            ),
+            3,
+        )
+
+        ok_sp, eff_sp, r_sp = normalize_firecrawl_agent_and_mcp_guard(
+            "spark-1-mini", mcp_version="3.23.7"
+        )
+        self.assertTrue(ok_sp)
+        self.assertEqual(eff_sp, "spark-2")
+        self.assertEqual(r_sp, "REDIRECTED_SPARK1_TO_SPARK2")
+        ok_mcp, _, r_mcp = normalize_firecrawl_agent_and_mcp_guard(
+            "spark-2", mcp_version="3.23.6"
+        )
+        self.assertFalse(ok_mcp)
+        self.assertEqual(r_mcp, "BLOCKED_FIRECRAWL_MCP_BELOW_3_23_7")
+
+        ok_pre, base_pre, _, extra_pre = evaluate_openrouter_expiration_and_suffix(
+            "openai/gpt-5.1-codex:online", "2026-12-10"
+        )
+        self.assertTrue(ok_pre)
+        self.assertEqual(base_pre, "openai/gpt-5.1-codex")
+        self.assertEqual(extra_pre["plugins"], [{"id": "web"}])
+        ok_exp, _, r_exp, _ = evaluate_openrouter_expiration_and_suffix(
+            "openai/gpt-5.1-codex", "2026-12-11"
+        )
+        self.assertFalse(ok_exp)
+        self.assertEqual(r_exp, "BLOCKED_OPENROUTER_MODEL_EXPIRED_2026-12-11")
+
+
 if __name__ == "__main__":
     unittest.main()
