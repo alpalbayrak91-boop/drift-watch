@@ -100,3 +100,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/soroban/DriftWatchSorobanMeteringXdrSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchInflightHoldWindowFallbackSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCacheTtlToolSurchargeSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCvpDec15MythosCyberGrantSoundness.lean
