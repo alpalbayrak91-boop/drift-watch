@@ -715,6 +715,19 @@ from .empirical_yield_epigraph_guard import (
     solve_masked_entropic_cvar_tau,
 )
 
+from .fcac_dual_shadow_governance_guard import (
+    DualShadowArmSpec,
+    FluidDualBoundResult,
+    clamped_compliant_surplus_bps,
+    evaluate_hazard_attenuated_index_bps,
+    fcac_dual_shadow_index_bps,
+    is_arm_dispatch_eligible,
+    provenance_gate_compliant,
+    run_crn_dual_shadow_ablation,
+    solve_fluid_dual_upper_bound_bps,
+    weibull_rate_limit_hazard,
+)
+
 __all__ = [
     "__version__",
     "AWS_EXPLORE_6_TASKS",
@@ -1342,4 +1355,14 @@ __all__ = [
     "compute_ru_tail_subgradient_weights",
     "solve_epigraph_entropic_cvar_kkt",
     "solve_masked_entropic_cvar_tau",
+    "DualShadowArmSpec",
+    "FluidDualBoundResult",
+    "clamped_compliant_surplus_bps",
+    "evaluate_hazard_attenuated_index_bps",
+    "fcac_dual_shadow_index_bps",
+    "is_arm_dispatch_eligible",
+    "provenance_gate_compliant",
+    "run_crn_dual_shadow_ablation",
+    "solve_fluid_dual_upper_bound_bps",
+    "weibull_rate_limit_hazard",
 ]
