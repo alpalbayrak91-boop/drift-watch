@@ -682,6 +682,23 @@ from .cvp_dec15_mythos_cyber_grant_guard import (
     verify_cvp_dec15_guard_ast_and_kural3,
 )
 
+from .firecrawl_v2_rag_tariff_cliff_guard import (
+    FirecrawlV2CostAudit,
+    LlamaParseRouteDecision,
+    PineconeStarterGuardDecision,
+    VoyageV4AdmissionDecision,
+    audit_firecrawl_v2_scrape_cost,
+    compute_deepseek_flash_cost_micro_usd,
+    compute_firecrawl_effective_payg_cap_usd,
+    compute_firecrawl_search_credits,
+    evaluate_pinecone_starter_guard,
+    evaluate_voyage_v4_admission,
+    is_deepseek_utc_peak,
+    pinecone_starter_monthly_embed_quota,
+    route_llamaparse_payg_job,
+    run_crn500_firecrawl_v2_rag_tariff_ablation,
+)
+
 __all__ = [
     "__version__",
     "AWS_EXPLORE_6_TASKS",
@@ -1282,4 +1299,18 @@ __all__ = [
     "run_crn500_cvp_mythos_trunk_ablation",
     "cvp_dec15_cyber_grant_gate6_bps",
     "verify_cvp_dec15_guard_ast_and_kural3",
+    "FirecrawlV2CostAudit",
+    "LlamaParseRouteDecision",
+    "PineconeStarterGuardDecision",
+    "VoyageV4AdmissionDecision",
+    "audit_firecrawl_v2_scrape_cost",
+    "compute_deepseek_flash_cost_micro_usd",
+    "compute_firecrawl_effective_payg_cap_usd",
+    "compute_firecrawl_search_credits",
+    "evaluate_pinecone_starter_guard",
+    "evaluate_voyage_v4_admission",
+    "is_deepseek_utc_peak",
+    "pinecone_starter_monthly_embed_quota",
+    "route_llamaparse_payg_job",
+    "run_crn500_firecrawl_v2_rag_tariff_ablation",
 ]
