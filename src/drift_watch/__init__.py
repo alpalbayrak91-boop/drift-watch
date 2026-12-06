@@ -699,6 +699,22 @@ from .firecrawl_v2_rag_tariff_cliff_guard import (
     run_crn500_firecrawl_v2_rag_tariff_ablation,
 )
 
+from .empirical_yield_epigraph_guard import (
+    ALPLAB_14D_EMPIRICAL_COHORT_20261206,
+    BilledDecisionHandOffError,
+    ChatResponseClassification,
+    ProjectTrackRecord,
+    UsageTokenRecord,
+    accumulate_fallback_handoff_usage,
+    allocate_empirical_project_budget_bps,
+    classify_unparsable_chat_http_response,
+    compute_naive_strict_tail_mass,
+    compute_ppi_goodhart_proxy_weight,
+    compute_ru_tail_subgradient_weights,
+    solve_epigraph_entropic_cvar_kkt,
+    solve_masked_entropic_cvar_tau,
+)
+
 __all__ = [
     "__version__",
     "AWS_EXPLORE_6_TASKS",
@@ -1313,4 +1329,17 @@ __all__ = [
     "pinecone_starter_monthly_embed_quota",
     "route_llamaparse_payg_job",
     "run_crn500_firecrawl_v2_rag_tariff_ablation",
+    "ALPLAB_14D_EMPIRICAL_COHORT_20261206",
+    "BilledDecisionHandOffError",
+    "ChatResponseClassification",
+    "ProjectTrackRecord",
+    "UsageTokenRecord",
+    "accumulate_fallback_handoff_usage",
+    "allocate_empirical_project_budget_bps",
+    "classify_unparsable_chat_http_response",
+    "compute_naive_strict_tail_mass",
+    "compute_ppi_goodhart_proxy_weight",
+    "compute_ru_tail_subgradient_weights",
+    "solve_epigraph_entropic_cvar_kkt",
+    "solve_masked_entropic_cvar_tau",
 ]
