@@ -7,9 +7,10 @@ Covers four empirically verified cloud/API drift failure modes:
    (1,500 OCPU-hours and 9,000 GB-hours per month = max 2 OCPU / 12 GB 24x7 in a
    744-hour 31-day month, vs legacy 4 OCPU / 24 GB assumptions that silently bill
    28.044000 USD/31-day month on PAYG), non-degenerate A1.Flex shape bounds
-   (1..64 GB RAM per OCPU, zero phantom OCPU/RAM mismatch), worst-case 31-day
-   window sustainability against sub-month window gaming, 200 GB Block Volume vs
-   20 GB Object Storage trial-expiry deletion cliff, and prepaid/virtual card rejection.
+   (1..64 GB RAM per OCPU, zero phantom OCPU/RAM mismatch), valid calendar month
+   hour bounds (1..744 hours), worst-case 31-day window sustainability against
+   sub-month window gaming, 200 GB Block Volume vs 20 GB Object Storage trial-expiry
+   deletion cliff, and prepaid/virtual card rejection.
 2. Dedicated GPU Developer Cloud (MI300X class) powered-off full-rate billing trap
    (instances left powered_off continue burning hourly credits until destroyed),
    30-day credit expiry, physical temporal conservation (billed_hours <= elapsed_hours),
@@ -18,10 +19,12 @@ Covers four empirically verified cloud/API drift failure modes:
 3. AWS post-July-2025 6-month credit-based Free Plan (up to 200 USD credits across
    6 months with public IPv4 hourly drawdown, non-permanent for 24x7 zero-USD hosting).
 4. Post-sunset HTTP 410 Gone endpoint cutover (Firecrawl v1 removal after
-   2026-12-10T15:00:00Z, epoch 1796914800) with canonical URL/path normalization,
-   strict known-endpoint validation prior to HTTP 410 dispatch, /v2/extract -> /v2/agent
-   target invariance, and fail-closed blocking of non-429 HTTP 4xx client/quota errors
-   (including HTTP 402 credit exhaustion).
+   2026-12-10T15:00:00Z, epoch 1796914800) with strict HTTPS-only, no-userinfo,
+   port-443-only canonical URL/path normalization (rejecting percent-encoded
+   dot-segment traversal, backslashes, and control characters), strict known-endpoint
+   validation prior to HTTP 410 dispatch, /v2/extract -> /v2/agent target invariance,
+   and fail-closed blocking of non-429 HTTP 4xx client/quota errors (including
+   HTTP 402 credit exhaustion).
 
 All monetary calculations use exact integer micro-USD (1 USD = 1_000_000 micro-USD)
 and explicit ValueError/TypeError checks so Python -O optimization never strips guards.
@@ -143,6 +146,15 @@ def _require_non_negative_int(value: int, field_name: str) -> int:
     return value
 
 
+def _require_valid_calendar_month_hours(hours_in_month: int) -> int:
+    _require_non_negative_int(hours_in_month, "hours_in_month")
+    if hours_in_month == 0 or hours_in_month > HOURS_IN_31_DAY_MONTH:
+        raise ValueError(
+            f"hours_in_month must be in [1, {HOURS_IN_31_DAY_MONTH}], got {hours_in_month}"
+        )
+    return hours_in_month
+
+
 def normalize_gpu_workload_slug(workload_kind: str) -> str:
     """Normalize camelCase, hyphenated, or spaced workload labels to canonical snake_case."""
     if not isinstance(workload_kind, str) or not workload_kind.strip():
@@ -155,15 +167,25 @@ def normalize_gpu_workload_slug(workload_kind: str) -> str:
 
 
 def normalize_firecrawl_endpoint_path(path: str) -> str:
-    """Normalize a relative endpoint path or full Firecrawl URL into a canonical /vX/... path."""
+    """Normalize a relative endpoint path or full HTTPS Firecrawl URL into a canonical /vX/... path."""
     if not isinstance(path, str) or not path.strip():
         raise ValueError("path must be a non-empty string")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in path) or "\\" in path:
+        raise ValueError("Control characters or backslashes forbidden in endpoint path")
     raw = path.strip()
     before_query_or_frag = raw.split("#", 1)[0].split("?", 1)[0]
     if "://" in before_query_or_frag:
         parsed = urllib.parse.urlsplit(raw)
-        if parsed.scheme.lower() not in ("http", "https"):
-            raise ValueError(f"Unsupported URL scheme in endpoint path: {parsed.scheme}")
+        if parsed.scheme.lower() != "https":
+            raise ValueError(f"Only HTTPS scheme allowed in endpoint URL: {parsed.scheme}")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("Userinfo credentials forbidden in endpoint URL")
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Invalid port in endpoint URL") from exc
+        if port not in (None, 443):
+            raise ValueError(f"Non-standard HTTPS port forbidden in endpoint URL: {port}")
         host = (parsed.hostname or "").lower()
         if host not in FIRECRAWL_ALLOWED_HOSTS:
             raise ValueError(f"Untrusted Firecrawl host in endpoint URL: {host}")
@@ -173,7 +195,10 @@ def normalize_firecrawl_endpoint_path(path: str) -> str:
     else:
         raw_path = before_query_or_frag
 
-    segments = [seg for seg in raw_path.split("/") if seg != ""]
+    decoded_path = urllib.parse.unquote(raw_path)
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in decoded_path) or "\\" in decoded_path:
+        raise ValueError("Encoded control characters or backslashes forbidden in endpoint path")
+    segments = [seg for seg in decoded_path.split("/") if seg != ""]
     if any(seg in (".", "..") for seg in segments):
         raise ValueError(f"Dot-segment traversal forbidden in endpoint path: {path}")
     if not segments:
@@ -190,9 +215,7 @@ def compute_oci_a1_monthly_overage_micro_usd(
     """Compute exact monthly OCI Ampere A1 PAYG overage in micro-USD."""
     _require_non_negative_int(a1_ocpus, "a1_ocpus")
     _require_non_negative_int(a1_ram_gb, "a1_ram_gb")
-    _require_non_negative_int(hours_in_month, "hours_in_month")
-    if hours_in_month == 0:
-        raise ValueError("hours_in_month must be strictly positive")
+    _require_valid_calendar_month_hours(hours_in_month)
 
     ocpu_hours = a1_ocpus * hours_in_month
     gb_hours = a1_ram_gb * hours_in_month
@@ -223,9 +246,7 @@ def evaluate_oci_always_free_topology(
     _require_non_negative_int(e2_micro_instances, "e2_micro_instances")
     _require_non_negative_int(extra_block_gb, "extra_block_gb")
     _require_non_negative_int(object_storage_gb, "object_storage_gb")
-    _require_non_negative_int(hours_in_month, "hours_in_month")
-    if hours_in_month == 0:
-        raise ValueError("hours_in_month must be strictly positive")
+    _require_valid_calendar_month_hours(hours_in_month)
     if not isinstance(boot_volumes_gb, tuple):
         raise TypeError("boot_volumes_gb must be a tuple of non-negative integers")
     if (

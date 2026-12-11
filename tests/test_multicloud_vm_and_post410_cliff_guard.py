@@ -128,7 +128,7 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
             unlocked_payg.violation_codes, ("OCI_PAYG_COMPARTMENT_QUOTA_UNLOCKED",)
         )
 
-    def test_oci_rejects_phantom_shape_flex_ratio_and_short_month_window_gaming(self) -> None:
+    def test_oci_rejects_phantom_shape_flex_ratio_short_month_and_over_month_hours(self) -> None:
         self.assertEqual(OCI_A1_FLEX_MIN_RAM_GB_PER_OCPU, 1)
         self.assertEqual(OCI_A1_FLEX_MAX_RAM_GB_PER_OCPU, 64)
 
@@ -188,6 +188,19 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         self.assertIn(
             "OCI_A1_NON_SUSTAINABLE_31D_24X7_WINDOW", one_hour_game.violation_codes
         )
+
+        # CE-5B: hours_in_month > 744 (impossible Gregorian month) must raise ValueError
+        for invalid_hours in (0, 745, 800):
+            with self.assertRaises(ValueError):
+                compute_oci_a1_monthly_overage_micro_usd(2, 12, invalid_hours)
+            with self.assertRaises(ValueError):
+                evaluate_oci_always_free_topology(
+                    a1_ocpus=2,
+                    a1_ram_gb=12,
+                    e2_micro_instances=0,
+                    boot_volumes_gb=(50,),
+                    hours_in_month=invalid_hours,
+                )
 
         with self.assertRaises(TypeError):
             evaluate_oci_always_free_topology(
@@ -337,9 +350,9 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         self.assertTrue(v2_scrape_ok.retry_allowed)
         self.assertEqual(v2_scrape_ok.target_path, "/v2/scrape")
 
-    def test_post410_router_hardened_url_normalization_v2_extract_410_and_402_block(self) -> None:
+    def test_post410_router_hardened_url_transport_v2_extract_410_and_402_block(self) -> None:
         self.assertEqual(
-            normalize_firecrawl_endpoint_path("https://api.firecrawl.dev/V1//deep-research/?q=1#top"),
+            normalize_firecrawl_endpoint_path("https://api.firecrawl.dev:443/V1//deep-research/?q=1#top"),
             "/v1/deep-research",
         )
         full_url_route = classify_and_route_post410_endpoint(
@@ -369,12 +382,18 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         )
         self.assertEqual(v2_402.reason_code, "HTTP_402_QUOTA_CREDIT_EXHAUSTED")
 
-        # Unknown paths must raise ValueError even when observed_http_status=410 or under /v1/
+        # CE-5A: plaintext HTTP, userinfo credentials, non-443 ports, encoded traversal, CRLF, backslash
         for bad_path in (
             "/v9/unknown",
             "/v1/nonexistent_endpoint",
+            "http://api.firecrawl.dev/v1/scrape",
+            "https://user:pass@api.firecrawl.dev/v1/scrape",
+            "https://api.firecrawl.dev:8443/v1/scrape",
             "https://evil.example.org/v1/scrape",
             "/v1/../v2/scrape",
+            "/v1/%2e%2e/v2/scrape",
+            "https://api.firecrawl.dev/v1/scrape\r\nX-Inject: 1",
+            "https://api.firecrawl.dev/v1\\..\\v2/scrape",
             "/",
         ):
             with self.assertRaises(ValueError):
@@ -411,6 +430,8 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
             compute_oci_a1_monthly_overage_micro_usd(-1, 12, 744)
         with self.assertRaises(ValueError):
             compute_oci_a1_monthly_overage_micro_usd(2, 12, 0)
+        with self.assertRaises(ValueError):
+            compute_oci_a1_monthly_overage_micro_usd(2, 12, 745)
         with self.assertRaises(TypeError):
             compute_gpu_credit_burn_micro_usd(True, 0)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):

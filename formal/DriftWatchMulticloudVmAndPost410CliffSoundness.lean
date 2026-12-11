@@ -14,8 +14,9 @@ dependencies) for the integer arithmetic and boolean state-machine core of
      for `ramGb >= 13`) across any 744-hour (31-day) month.
    - Hardened OCI topology zero-USD admissibility rejects prepaid/virtual cards, unlocked
      PAYG compartments, degenerate phantom shapes (`(ocpus = 0) != (ramGb = 0)` or RAM/OCPU
-     outside `[1, 64]`), missing boot volumes, and sub-31-day `hours_in_month` window gaming,
-     guaranteeing zero 31-day PAYG overage.
+     outside `[1, 64]`), missing boot volumes, sub-31-day `hours_in_month` window gaming,
+     and invalid calendar month bounds (`hours = 0` or `hours > 744`), guaranteeing zero
+     31-day PAYG overage.
    - GPU developer cloud powered-off billing equivalence (`poweredOffHours > 0` burns
      strictly positive micro-USD at full hourly rate), unconditional blocking of patent
      workloads and power-off teardown policies, and physical temporal conservation
@@ -24,14 +25,16 @@ dependencies) for the integer arithmetic and boolean state-machine core of
      month `>= 6`.
    - Post-sunset HTTP 410 endpoint transition never permits retries on HTTP 410 or
      post-sunset `/v1/*` paths, preserves `/v2/extract -> /v2/agent` target invariance
-     across HTTP 410 responses, and blocks direct calls on all non-429 HTTP 4xx statuses
-     (including HTTP 402 credit exhaustion).
-2. Concrete arithmetic boundary sanity check (explicitly proved by kernel definitional
+     across HTTP 410 responses, blocks direct calls on all non-429 HTTP 4xx statuses
+     (including HTTP 402 credit exhaustion), and enforces HTTPS-only, no-userinfo, port-443
+     transport admissibility for full Firecrawl URLs.
+2. Concrete arithmetic boundary sanity checks (explicitly proved by kernel definitional
    equality `rfl`):
    - `(2 OCPU, 12 GB, 744 h)` yields `0` micro-USD overage, whereas the stale `(4 OCPU,
      24 GB, 744 h)` target yields `28,044,000` micro-USD (`28.044000` USD/31-day month).
+   - `/v2/extract` and `/v1/deep-research` deterministically map to `/v2/agent`.
 3. Not proved in Lean (covered in Python unittest under `-O`):
-   - String/URL normalization of raw query/fragment strings and live HTTP transport headers.
+   - String/URL percent-decoding, CRLF/backslash filtering, and live HTTP transport headers.
 -/
 
 namespace DriftWatch.MulticloudVmAndPost410Cliff
@@ -65,9 +68,13 @@ def ociA1FlexShapeValid (ocpus ramGb : Nat) : Bool :=
 def ociExpectedInstances (ocpus ramGb e2MicroCount : Nat) : Nat :=
   (if decide (0 < ocpus || 0 < ramGb) then 1 else 0) + e2MicroCount
 
+def ociCalendarMonthHoursValid (hours : Nat) : Bool :=
+  decide (1 <= hours) && decide (hours <= hoursIn31DayMonth)
+
 def ociTopologyZeroUsdAdmissibleHardened
     (ocpus ramGb hours e2MicroCount bootVolumeCount minBootGb totalBlockGb objectGb : Nat)
     (paygUpgraded cardPrepaidOrVirtual compartmentQuotaLocked : Bool) : Bool :=
+  ociCalendarMonthHoursValid hours &&
   ociA1FlexShapeValid ocpus ramGb &&
   decide (ocpus * hours <= ociFreeOcpuHours) &&
   decide (ramGb * hours <= ociFreeGbHours) &&
@@ -155,6 +162,24 @@ inductive FirecrawlTargetEndpoint where
   | v2Search
   | v2Agent
   deriving Repr, DecidableEq
+
+inductive FirecrawlUrlScheme where
+  | https
+  | http
+  | other
+  deriving Repr, DecidableEq
+
+def firecrawlTransportAdmissible
+    (scheme : FirecrawlUrlScheme)
+    (hasUserinfo : Bool)
+    (port : Option Nat)
+    (hostAllowed : Bool) : Bool :=
+  decide (scheme = .https) &&
+  !hasUserinfo &&
+  (match port with
+   | none => true
+   | some p => decide (p = 443)) &&
+  hostAllowed
 
 def routeFirecrawlTarget : FirecrawlKnownEndpoint -> FirecrawlTargetEndpoint
   | .v1Scrape => .v2Scrape
@@ -258,7 +283,7 @@ theorem oci_admissibility_rejects_prepaid_and_unlocked_payg
   unfold ociTopologyZeroUsdAdmissible
   simp
 
--- Theorem 6: Hardened OCI admissibility rejects degenerate phantom shapes ((ocpus>0, ramGb=0) or (ocpus=0, ramGb>0)).
+-- Theorem 6: Hardened OCI admissibility rejects degenerate phantom shapes.
 theorem oci_hardened_rejects_phantom_shape
     (n hours e2 bootCnt minBoot totalBlock obj : Nat)
     (payg card lock : Bool)
@@ -270,7 +295,7 @@ theorem oci_hardened_rejects_phantom_shape
   have hNotLe : ¬ (n <= 0) := by omega
   simp [hNe, hPos, hNotLe]
 
--- Theorem 7: Hardened OCI admissibility rejects sub-month hours_in_month window gaming (ocpus >= 3 or ramGb >= 13).
+-- Theorem 7: Hardened OCI admissibility rejects sub-month hours_in_month window gaming.
 theorem oci_hardened_rejects_short_month_window_gaming
     (ocpus ramGb hours e2 bootCnt minBoot totalBlock obj : Nat)
     (payg card lock : Bool)
@@ -362,13 +387,13 @@ theorem post410_and_post_sunset_v1_never_retry
     simp
   · simp [h410, hPost]
 
--- Theorem 14: /v2/extract and /v1/deep-research route deterministically to /v2/agent.
+-- Theorem 14 (Concrete rfl): /v2/extract and /v1/deep-research route deterministically to /v2/agent.
 theorem v2_extract_and_v1_deep_research_route_to_v2_agent :
     routeFirecrawlTarget .v2ExtractLegacy = .v2Agent ∧
       routeFirecrawlTarget .v1DeepResearch = .v2Agent :=
   ⟨rfl, rfl⟩
 
--- Theorem 15: Every non-429 HTTP 4xx status (including 402 credit exhaustion and 410 Gone) blocks direct calls.
+-- Theorem 15: Every non-429 HTTP 4xx status (including 402 and 410) blocks direct calls.
 theorem post410_blocks_non429_4xx_including_402_and_410
     (ep : FirecrawlKnownEndpoint)
     (nowEpoch sunsetEpoch status : Nat)
@@ -380,5 +405,33 @@ theorem post410_blocks_non429_4xx_including_402_and_410
   have hNeB : (status != 429) = true := by
     simp [bne_iff_ne, hNe429]
   simp [h400, h500, hNeB]
+
+-- Theorem 16 (CE-5B): Hardened OCI admissibility rejects invalid calendar month hours (0 or > 744).
+theorem oci_hardened_rejects_invalid_calendar_month_hours
+    (ocpus ramGb hours e2 bootCnt minBoot totalBlock obj : Nat)
+    (payg card lock : Bool)
+    (hBad : hours = 0 ∨ 744 < hours) :
+    ociTopologyZeroUsdAdmissibleHardened ocpus ramGb hours e2 bootCnt minBoot totalBlock obj payg card lock = false := by
+  unfold ociTopologyZeroUsdAdmissibleHardened ociCalendarMonthHoursValid hoursIn31DayMonth
+  cases hBad with
+  | inl hZero =>
+      subst hZero
+      simp
+  | inr hGt =>
+      have hNotLe : ¬ (hours <= 744) := by omega
+      simp [hNotLe]
+
+-- Theorem 17 (CE-5A): Firecrawl URL transport gate rejects plaintext HTTP, userinfo, and non-443 ports.
+theorem firecrawl_transport_rejects_http_userinfo_and_non443_port
+    (scheme : FirecrawlUrlScheme)
+    (hasUserinfo hostAllowed : Bool)
+    (port : Option Nat)
+    (badPort : Nat)
+    (hNe443 : badPort ≠ 443) :
+    firecrawlTransportAdmissible .http hasUserinfo port hostAllowed = false ∧
+      firecrawlTransportAdmissible scheme true port hostAllowed = false ∧
+      firecrawlTransportAdmissible scheme hasUserinfo (some badPort) hostAllowed = false := by
+  unfold firecrawlTransportAdmissible
+  simp [hNe443]
 
 end DriftWatch.MulticloudVmAndPost410Cliff
