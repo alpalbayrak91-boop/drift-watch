@@ -15,11 +15,14 @@ from drift_watch.multicloud_vm_and_post410_cliff_guard import (
     FIRECRAWL_V1_SUNSET_EPOCH_SEC,
     FIREWORKS_COMPANION_CREDIT_MICRO_USD,
     FIREWORKS_COMPANION_VALIDITY_DAYS,
+    GPU_ALLOWED_WORKLOADS,
     GPU_CREDIT_VALIDITY_HOURS,
     GPU_DEV_CREDIT_POOL_MICRO_USD,
     GPU_MI300X_HOURLY_RATE_MICRO_USD,
     HOURS_IN_30_DAY_MONTH,
     HOURS_IN_31_DAY_MONTH,
+    OCI_A1_FLEX_MAX_RAM_GB_PER_OCPU,
+    OCI_A1_FLEX_MIN_RAM_GB_PER_OCPU,
     OCI_A1_FREE_GB_HOURS_MONTHLY,
     OCI_A1_FREE_OCPU_HOURS_MONTHLY,
     OCI_A1_MAX_ZERO_USD_OCPUS_31D,
@@ -33,6 +36,8 @@ from drift_watch.multicloud_vm_and_post410_cliff_guard import (
     evaluate_aws_free_plan_bridge,
     evaluate_gpu_cloud_dispatch,
     evaluate_oci_always_free_topology,
+    normalize_firecrawl_endpoint_path,
+    normalize_gpu_workload_slug,
 )
 
 
@@ -44,21 +49,17 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         self.assertEqual(OCI_A1_FREE_GB_HOURS_MONTHLY, 9_000)
         self.assertEqual(OCI_A1_MAX_ZERO_USD_OCPUS_31D, 2)
         self.assertEqual(OCI_A1_MAX_ZERO_USD_RAM_GB_31D, 12)
-        # 2 OCPU / 12 GB over 744h = 1,488 OCPU-h and 8,928 GB-h -> 0 micro-USD
         self.assertEqual(
             compute_oci_a1_monthly_overage_micro_usd(2, 12, HOURS_IN_31_DAY_MONTH), 0
         )
-        # Stale 4 OCPU / 24 GB over 744h = +1,476 OCPU-h and +8,856 GB-h -> 28,044,000 micro-USD
         self.assertEqual(
             compute_oci_a1_monthly_overage_micro_usd(4, 24, HOURS_IN_31_DAY_MONTH),
             28_044_000,
         )
-        # 30-day month (720h) stale 4 OCPU / 24 GB -> 1,380*10,000 + 8,280*1,500 = 26,220,000
         self.assertEqual(
             compute_oci_a1_monthly_overage_micro_usd(4, 24, HOURS_IN_30_DAY_MONTH),
             26_220_000,
         )
-        # Tight integer cliff: 3 OCPU or 13 GB over 744h incurs strictly positive overage
         self.assertEqual(
             compute_oci_a1_monthly_overage_micro_usd(3, 12, HOURS_IN_31_DAY_MONTH),
             7_320_000,
@@ -127,14 +128,83 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
             unlocked_payg.violation_codes, ("OCI_PAYG_COMPARTMENT_QUOTA_UNLOCKED",)
         )
 
+    def test_oci_rejects_phantom_shape_flex_ratio_and_short_month_window_gaming(self) -> None:
+        self.assertEqual(OCI_A1_FLEX_MIN_RAM_GB_PER_OCPU, 1)
+        self.assertEqual(OCI_A1_FLEX_MAX_RAM_GB_PER_OCPU, 64)
+
+        phantom_zero_ram = evaluate_oci_always_free_topology(
+            a1_ocpus=2,
+            a1_ram_gb=0,
+            e2_micro_instances=0,
+            boot_volumes_gb=(50,),
+        )
+        self.assertFalse(phantom_zero_ram.admissible_zero_usd)
+        self.assertIn(
+            "OCI_A1_DEGENERATE_SHAPE_OCPU_RAM_MISMATCH", phantom_zero_ram.violation_codes
+        )
+
+        phantom_zero_ocpu = evaluate_oci_always_free_topology(
+            a1_ocpus=0,
+            a1_ram_gb=12,
+            e2_micro_instances=0,
+            boot_volumes_gb=(50,),
+        )
+        self.assertFalse(phantom_zero_ocpu.admissible_zero_usd)
+        self.assertIn(
+            "OCI_A1_DEGENERATE_SHAPE_OCPU_RAM_MISMATCH", phantom_zero_ocpu.violation_codes
+        )
+
+        bad_flex_ratio = evaluate_oci_always_free_topology(
+            a1_ocpus=2,
+            a1_ram_gb=1,
+            e2_micro_instances=0,
+            boot_volumes_gb=(50,),
+        )
+        self.assertFalse(bad_flex_ratio.admissible_zero_usd)
+        self.assertIn(
+            "OCI_A1_FLEX_RAM_PER_OCPU_OUT_OF_RANGE", bad_flex_ratio.violation_codes
+        )
+
+        # Sub-month window gaming: 13 GB passes 672h February (8,736 <= 9,000) but bills in 744h March
+        feb_trap = evaluate_oci_always_free_topology(
+            a1_ocpus=2,
+            a1_ram_gb=13,
+            e2_micro_instances=0,
+            boot_volumes_gb=(50,),
+            hours_in_month=672,
+        )
+        self.assertFalse(feb_trap.admissible_zero_usd)
+        self.assertEqual(feb_trap.monthly_overage_micro_usd, 0)
+        self.assertIn("OCI_A1_NON_SUSTAINABLE_31D_24X7_WINDOW", feb_trap.violation_codes)
+
+        one_hour_game = evaluate_oci_always_free_topology(
+            a1_ocpus=1500,
+            a1_ram_gb=9000,
+            e2_micro_instances=0,
+            boot_volumes_gb=(50,),
+            hours_in_month=1,
+        )
+        self.assertFalse(one_hour_game.admissible_zero_usd)
+        self.assertIn(
+            "OCI_A1_NON_SUSTAINABLE_31D_24X7_WINDOW", one_hour_game.violation_codes
+        )
+
+        with self.assertRaises(TypeError):
+            evaluate_oci_always_free_topology(
+                a1_ocpus=2,
+                a1_ram_gb=12,
+                e2_micro_instances=0,
+                boot_volumes_gb=[50],  # type: ignore[arg-type]
+            )
+
     def test_gpu_cloud_powered_off_full_rate_burn_and_patent_tou_block(self) -> None:
         self.assertEqual(GPU_DEV_CREDIT_POOL_MICRO_USD, 100_000_000)
         self.assertEqual(GPU_MI300X_HOURLY_RATE_MICRO_USD, 1_990_000)
         self.assertEqual(GPU_CREDIT_VALIDITY_HOURS, 720)
         self.assertEqual(FIREWORKS_COMPANION_CREDIT_MICRO_USD, 50_000_000)
         self.assertEqual(FIREWORKS_COMPANION_VALIDITY_DAYS, 90)
+        self.assertEqual(len(GPU_ALLOWED_WORKLOADS), 3)
 
-        # 50 active hours + 0 powered_off + 500 destroyed = 99,500,000 <= 100,000,000
         self.assertEqual(
             compute_gpu_credit_burn_micro_usd(50, 0, destroyed_hours=500), 99_500_000
         )
@@ -149,7 +219,6 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         self.assertEqual(ok_job.remaining_credit_micro_usd, 500_000)
         self.assertEqual(ok_job.powered_off_leak_micro_usd, 0)
 
-        # 10 active + 41 powered_off = 51 * 1.99 = 101.49 USD -> credit exhaustion & data loss
         leaked_job = evaluate_gpu_cloud_dispatch(
             workload_kind="patent_analysis",
             active_hours=10,
@@ -169,6 +238,43 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         self.assertIn(
             "GPU_CREDIT_POOL_EXHAUSTED_DATA_DESTROY_RISK", leaked_job.violation_codes
         )
+
+    def test_gpu_cloud_blocks_camelcase_patent_allowlist_bypass_and_temporal_paradox(self) -> None:
+        self.assertEqual(normalize_gpu_workload_slug("patentAnalysis"), "patent_analysis")
+        self.assertEqual(
+            normalize_gpu_workload_slug("leanFormalVerification"),
+            "lean_formal_verification",
+        )
+        for variant in ("patentAnalysis", "patent-analysis", "PATROLL_prior_art", "prior-art-search"):
+            blocked = evaluate_gpu_cloud_dispatch(
+                workload_kind=variant,
+                active_hours=5,
+                powered_off_hours=0,
+                elapsed_hours_since_activation=10,
+                teardown_action="destroy",
+            )
+            self.assertFalse(blocked.dispatch_allowed)
+            self.assertIn("GPU_TOU_PATENT_WORKLOAD_PROHIBITED", blocked.violation_codes)
+
+        unapproved = evaluate_gpu_cloud_dispatch(
+            workload_kind="crypto_mining_arbitrary",
+            active_hours=5,
+            powered_off_hours=0,
+            elapsed_hours_since_activation=10,
+            teardown_action="destroy",
+        )
+        self.assertFalse(unapproved.dispatch_allowed)
+        self.assertIn("GPU_WORKLOAD_NOT_IN_APPROVED_ALLOWLIST", unapproved.violation_codes)
+
+        temporal_paradox = evaluate_gpu_cloud_dispatch(
+            workload_kind="combinatoricsSearch",
+            active_hours=50,
+            powered_off_hours=0,
+            elapsed_hours_since_activation=1,
+            teardown_action="destroy",
+        )
+        self.assertFalse(temporal_paradox.dispatch_allowed)
+        self.assertIn("GPU_BILLED_HOURS_EXCEED_ELAPSED_WINDOW", temporal_paradox.violation_codes)
 
     def test_aws_free_plan_6m_credit_bridge_non_permanence(self) -> None:
         self.assertEqual(AWS_FREE_PLAN_MAX_MONTHS, 6)
@@ -230,6 +336,56 @@ class TestMulticloudVmAndPost410CliffGuard(unittest.TestCase):
         self.assertTrue(v2_scrape_ok.allow_direct_call)
         self.assertTrue(v2_scrape_ok.retry_allowed)
         self.assertEqual(v2_scrape_ok.target_path, "/v2/scrape")
+
+    def test_post410_router_hardened_url_normalization_v2_extract_410_and_402_block(self) -> None:
+        self.assertEqual(
+            normalize_firecrawl_endpoint_path("https://api.firecrawl.dev/V1//deep-research/?q=1#top"),
+            "/v1/deep-research",
+        )
+        full_url_route = classify_and_route_post410_endpoint(
+            "https://api.firecrawl.dev/v1//deep-research", FIRECRAWL_V1_SUNSET_EPOCH_SEC + 10
+        )
+        self.assertFalse(full_url_route.allow_direct_call)
+        self.assertEqual(full_url_route.target_path, "/v2/agent")
+
+        # /v2/extract must map to /v2/agent both pre-check and on HTTP 410
+        v2_ext_410 = classify_and_route_post410_endpoint(
+            "/v2/extract", FIRECRAWL_V1_SUNSET_EPOCH_SEC + 10, observed_http_status=410
+        )
+        self.assertFalse(v2_ext_410.allow_direct_call)
+        self.assertFalse(v2_ext_410.retry_allowed)
+        self.assertEqual(v2_ext_410.target_path, "/v2/agent")
+        self.assertTrue(v2_ext_410.requires_json_schema_format)
+
+        # HTTP 402 credit exhaustion and 400/404/422 client errors must block direct calls
+        for status in (400, 401, 402, 403, 404, 422):
+            blocked_v2 = classify_and_route_post410_endpoint(
+                "/v2/scrape", FIRECRAWL_V1_SUNSET_EPOCH_SEC + 10, observed_http_status=status
+            )
+            self.assertFalse(blocked_v2.allow_direct_call)
+            self.assertFalse(blocked_v2.retry_allowed)
+        v2_402 = classify_and_route_post410_endpoint(
+            "/v2/scrape", FIRECRAWL_V1_SUNSET_EPOCH_SEC + 10, observed_http_status=402
+        )
+        self.assertEqual(v2_402.reason_code, "HTTP_402_QUOTA_CREDIT_EXHAUSTED")
+
+        # Unknown paths must raise ValueError even when observed_http_status=410 or under /v1/
+        for bad_path in (
+            "/v9/unknown",
+            "/v1/nonexistent_endpoint",
+            "https://evil.example.org/v1/scrape",
+            "/v1/../v2/scrape",
+            "/",
+        ):
+            with self.assertRaises(ValueError):
+                classify_and_route_post410_endpoint(
+                    bad_path, FIRECRAWL_V1_SUNSET_EPOCH_SEC, observed_http_status=410
+                )
+        for bad_status in (0, 99, 600):
+            with self.assertRaises(ValueError):
+                classify_and_route_post410_endpoint(
+                    "/v2/scrape", FIRECRAWL_V1_SUNSET_EPOCH_SEC, observed_http_status=bad_status
+                )
 
     def test_top_level_exports_zero_assert_and_zero_dollar_hygiene(self) -> None:
         self.assertTrue(hasattr(dw, "evaluate_oci_always_free_topology"))

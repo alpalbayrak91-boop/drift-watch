@@ -6,24 +6,32 @@ Covers four empirically verified cloud/API drift failure modes:
 1. Oracle Cloud Infrastructure (OCI) post-June-2026 Always-Free Ampere A1 halving
    (1,500 OCPU-hours and 9,000 GB-hours per month = max 2 OCPU / 12 GB 24x7 in a
    744-hour 31-day month, vs legacy 4 OCPU / 24 GB assumptions that silently bill
-   28.044000 USD/31-day month on PAYG), 200 GB Block Volume vs 20 GB Object Storage
-   trial-expiry deletion cliff, and prepaid/virtual card rejection.
+   28.044000 USD/31-day month on PAYG), non-degenerate A1.Flex shape bounds
+   (1..64 GB RAM per OCPU, zero phantom OCPU/RAM mismatch), worst-case 31-day
+   window sustainability against sub-month window gaming, 200 GB Block Volume vs
+   20 GB Object Storage trial-expiry deletion cliff, and prepaid/virtual card rejection.
 2. Dedicated GPU Developer Cloud (MI300X class) powered-off full-rate billing trap
    (instances left powered_off continue burning hourly credits until destroyed),
-   30-day credit expiry, and Terms-of-Use workload exclusions (e.g. patent analysis).
+   30-day credit expiry, physical temporal conservation (billed_hours <= elapsed_hours),
+   and fail-closed workload allowlisting with canonical camelCase/hyphen/token
+   patent-analysis Terms-of-Use exclusion.
 3. AWS post-July-2025 6-month credit-based Free Plan (up to 200 USD credits across
    6 months with public IPv4 hourly drawdown, non-permanent for 24x7 zero-USD hosting).
 4. Post-sunset HTTP 410 Gone endpoint cutover (Firecrawl v1 removal after
-   2026-12-10T15:00:00Z, epoch 1796914800) with zero-retry fail-closed routing to
-   /v2/scrape (JSON schema mode) and /v2/agent.
+   2026-12-10T15:00:00Z, epoch 1796914800) with canonical URL/path normalization,
+   strict known-endpoint validation prior to HTTP 410 dispatch, /v2/extract -> /v2/agent
+   target invariance, and fail-closed blocking of non-429 HTTP 4xx client/quota errors
+   (including HTTP 402 credit exhaustion).
 
 All monetary calculations use exact integer micro-USD (1 USD = 1_000_000 micro-USD)
-and explicit ValueError checks so Python -O optimization never strips runtime guards.
+and explicit ValueError/TypeError checks so Python -O optimization never strips guards.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
+import urllib.parse
 
 MICRO_USD_PER_USD: int = 1_000_000
 HOURS_IN_30_DAY_MONTH: int = 720
@@ -34,6 +42,8 @@ OCI_A1_FREE_OCPU_HOURS_MONTHLY: int = 1_500
 OCI_A1_FREE_GB_HOURS_MONTHLY: int = 9_000
 OCI_A1_MAX_ZERO_USD_OCPUS_31D: int = 2
 OCI_A1_MAX_ZERO_USD_RAM_GB_31D: int = 12
+OCI_A1_FLEX_MIN_RAM_GB_PER_OCPU: int = 1
+OCI_A1_FLEX_MAX_RAM_GB_PER_OCPU: int = 64
 OCI_E2_MICRO_MAX_INSTANCES: int = 2
 OCI_BLOCK_FREE_TOTAL_GB: int = 200
 OCI_BOOT_MIN_VOLUME_GB: int = 47
@@ -50,6 +60,14 @@ FIREWORKS_COMPANION_VALIDITY_DAYS: int = 90
 GPU_PROHIBITED_WORKLOADS: frozenset[str] = frozenset(
     {"patent_analysis", "patent_claim_chart", "prior_art_prosecution"}
 )
+GPU_ALLOWED_WORKLOADS: frozenset[str] = frozenset(
+    {
+        "lean_formal_verification",
+        "open_data_connectomics",
+        "combinatorics_search",
+    }
+)
+GPU_PATENT_PROHIBITED_TOKENS: frozenset[str] = frozenset({"patent", "patroll"})
 
 # 3. AWS post-July-2025 6-month Free Plan
 AWS_FREE_PLAN_MAX_MONTHS: int = 6
@@ -59,6 +77,14 @@ AWS_PUBLIC_IPV4_HOURLY_MICRO_USD: int = 5_000      # 0.005000 USD / hour
 
 # 4. Firecrawl v1 HTTP 410 sunset epoch (2026-12-10T15:00:00Z)
 FIRECRAWL_V1_SUNSET_EPOCH_SEC: int = 1_796_914_800
+FIRECRAWL_ALLOWED_HOSTS: frozenset[str] = frozenset({"api.firecrawl.dev"})
+FIRECRAWL_ACTIVE_V2_ENDPOINTS: frozenset[str] = frozenset(
+    {"/v2/scrape", "/v2/crawl", "/v2/map", "/v2/search", "/v2/agent"}
+)
+
+_CAMEL_BOUNDARY_RE = re.compile(r"([a-z0-9])([A-Z])")
+_NON_ALNUM_SEP_RE = re.compile(r"[^a-z0-9]+")
+_MULTI_SLASH_RE = re.compile(r"/+")
 
 
 @dataclass(frozen=True)
@@ -117,6 +143,45 @@ def _require_non_negative_int(value: int, field_name: str) -> int:
     return value
 
 
+def normalize_gpu_workload_slug(workload_kind: str) -> str:
+    """Normalize camelCase, hyphenated, or spaced workload labels to canonical snake_case."""
+    if not isinstance(workload_kind, str) or not workload_kind.strip():
+        raise ValueError("workload_kind must be a non-empty string")
+    decamel = _CAMEL_BOUNDARY_RE.sub(r"\1_\2", workload_kind.strip())
+    slug = _NON_ALNUM_SEP_RE.sub("_", decamel.lower()).strip("_")
+    if not slug:
+        raise ValueError("workload_kind must contain at least one alphanumeric token")
+    return slug
+
+
+def normalize_firecrawl_endpoint_path(path: str) -> str:
+    """Normalize a relative endpoint path or full Firecrawl URL into a canonical /vX/... path."""
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("path must be a non-empty string")
+    raw = path.strip()
+    before_query_or_frag = raw.split("#", 1)[0].split("?", 1)[0]
+    if "://" in before_query_or_frag:
+        parsed = urllib.parse.urlsplit(raw)
+        if parsed.scheme.lower() not in ("http", "https"):
+            raise ValueError(f"Unsupported URL scheme in endpoint path: {parsed.scheme}")
+        host = (parsed.hostname or "").lower()
+        if host not in FIRECRAWL_ALLOWED_HOSTS:
+            raise ValueError(f"Untrusted Firecrawl host in endpoint URL: {host}")
+        raw_path = parsed.path
+    elif ":" in before_query_or_frag:
+        raise ValueError(f"Unsupported URL scheme in endpoint path: {before_query_or_frag}")
+    else:
+        raw_path = before_query_or_frag
+
+    segments = [seg for seg in raw_path.split("/") if seg != ""]
+    if any(seg in (".", "..") for seg in segments):
+        raise ValueError(f"Dot-segment traversal forbidden in endpoint path: {path}")
+    if not segments:
+        raise ValueError("Unsupported Firecrawl endpoint path: /")
+    collapsed = _MULTI_SLASH_RE.sub("/", "/" + "/".join(segments))
+    return collapsed.lower()
+
+
 def compute_oci_a1_monthly_overage_micro_usd(
     a1_ocpus: int,
     a1_ram_gb: int,
@@ -161,17 +226,30 @@ def evaluate_oci_always_free_topology(
     _require_non_negative_int(hours_in_month, "hours_in_month")
     if hours_in_month == 0:
         raise ValueError("hours_in_month must be strictly positive")
-    if not isinstance(payg_upgraded, bool) or not isinstance(
-        card_is_prepaid_or_virtual, bool
-    ) or not isinstance(compartment_quota_locked, bool):
+    if not isinstance(boot_volumes_gb, tuple):
+        raise TypeError("boot_volumes_gb must be a tuple of non-negative integers")
+    if (
+        not isinstance(payg_upgraded, bool)
+        or not isinstance(card_is_prepaid_or_virtual, bool)
+        or not isinstance(compartment_quota_locked, bool)
+    ):
         raise TypeError("boolean flags must be bool instances")
 
     violations: list[str] = []
+    if (a1_ocpus == 0) != (a1_ram_gb == 0):
+        violations.append("OCI_A1_DEGENERATE_SHAPE_OCPU_RAM_MISMATCH")
+    elif a1_ocpus > 0 and (
+        a1_ram_gb < a1_ocpus * OCI_A1_FLEX_MIN_RAM_GB_PER_OCPU
+        or a1_ram_gb > a1_ocpus * OCI_A1_FLEX_MAX_RAM_GB_PER_OCPU
+    ):
+        violations.append("OCI_A1_FLEX_RAM_PER_OCPU_OUT_OF_RANGE")
+
+    below_min_recorded = False
     for idx, vol_gb in enumerate(boot_volumes_gb):
         _require_non_negative_int(vol_gb, f"boot_volumes_gb[{idx}]")
-        if vol_gb < OCI_BOOT_MIN_VOLUME_GB:
+        if vol_gb < OCI_BOOT_MIN_VOLUME_GB and not below_min_recorded:
             violations.append("OCI_BOOT_VOLUME_BELOW_47GB_MIN")
-            break
+            below_min_recorded = True
 
     expected_instances = (1 if (a1_ocpus > 0 or a1_ram_gb > 0) else 0) + e2_micro_instances
     if len(boot_volumes_gb) < expected_instances:
@@ -180,12 +258,20 @@ def evaluate_oci_always_free_topology(
     overage_micro_usd = compute_oci_a1_monthly_overage_micro_usd(
         a1_ocpus, a1_ram_gb, hours_in_month
     )
+    overage_31d_micro_usd = compute_oci_a1_monthly_overage_micro_usd(
+        a1_ocpus, a1_ram_gb, HOURS_IN_31_DAY_MONTH
+    )
     ocpu_hours = a1_ocpus * hours_in_month
     gb_hours = a1_ram_gb * hours_in_month
     if ocpu_hours > OCI_A1_FREE_OCPU_HOURS_MONTHLY:
         violations.append("OCI_A1_OCPU_HOURS_EXCEED_1500_CAP")
     if gb_hours > OCI_A1_FREE_GB_HOURS_MONTHLY:
         violations.append("OCI_A1_GB_HOURS_EXCEED_9000_CAP")
+    if (
+        hours_in_month < HOURS_IN_31_DAY_MONTH
+        and overage_31d_micro_usd > 0
+    ):
+        violations.append("OCI_A1_NON_SUSTAINABLE_31D_24X7_WINDOW")
     if e2_micro_instances > OCI_E2_MICRO_MAX_INSTANCES:
         violations.append("OCI_E2_MICRO_EXCEEDS_2_INSTANCE_CAP")
 
@@ -210,7 +296,11 @@ def evaluate_oci_always_free_topology(
         violations.append("OCI_PAYG_COMPARTMENT_QUOTA_UNLOCKED")
 
     return OciAlwaysFreeDecision(
-        admissible_zero_usd=(len(violations) == 0 and overage_micro_usd == 0),
+        admissible_zero_usd=(
+            len(violations) == 0
+            and overage_micro_usd == 0
+            and overage_31d_micro_usd == 0
+        ),
         monthly_overage_micro_usd=overage_micro_usd,
         ocpu_hours=ocpu_hours,
         gb_hours=gb_hours,
@@ -249,8 +339,7 @@ def evaluate_gpu_cloud_dispatch(
     validity_hours: int = GPU_CREDIT_VALIDITY_HOURS,
 ) -> GpuCloudDispatchDecision:
     """Guard GPU developer cloud jobs against powered-off billing leaks and ToU blocks."""
-    if not isinstance(workload_kind, str) or not workload_kind.strip():
-        raise ValueError("workload_kind must be a non-empty string")
+    normalized_workload = normalize_gpu_workload_slug(workload_kind)
     if not isinstance(teardown_action, str) or not teardown_action.strip():
         raise ValueError("teardown_action must be a non-empty string")
     _require_non_negative_int(active_hours, "active_hours")
@@ -264,20 +353,33 @@ def evaluate_gpu_cloud_dispatch(
     if hourly_rate_micro_usd == 0 or validity_hours == 0:
         raise ValueError("hourly_rate_micro_usd and validity_hours must be positive")
 
-    normalized_workload = workload_kind.strip().lower()
-    normalized_teardown = teardown_action.strip().lower()
-    violations: list[str] = []
+    normalized_teardown = _NON_ALNUM_SEP_RE.sub(
+        "_", _CAMEL_BOUNDARY_RE.sub(r"\1_\2", teardown_action.strip()).lower()
+    ).strip("_")
+    workload_tokens = set(normalized_workload.split("_"))
+    is_patent_workload = (
+        normalized_workload in GPU_PROHIBITED_WORKLOADS
+        or bool(workload_tokens & GPU_PATENT_PROHIBITED_TOKENS)
+        or "prior_art" in normalized_workload
+    )
 
-    if normalized_workload in GPU_PROHIBITED_WORKLOADS:
+    violations: list[str] = []
+    if is_patent_workload:
         violations.append("GPU_TOU_PATENT_WORKLOAD_PROHIBITED")
+    elif normalized_workload not in GPU_ALLOWED_WORKLOADS:
+        violations.append("GPU_WORKLOAD_NOT_IN_APPROVED_ALLOWLIST")
+
     if normalized_teardown != "destroy":
         violations.append("GPU_TEARDOWN_MUST_BE_DESTROY_NOT_POWER_OFF")
     if powered_off_hours > 0:
         violations.append("GPU_POWERED_OFF_FULL_RATE_LEAK")
+
+    billed_hours = active_hours + powered_off_hours
+    if billed_hours > elapsed_hours_since_activation:
+        violations.append("GPU_BILLED_HOURS_EXCEED_ELAPSED_WINDOW")
     if elapsed_hours_since_activation > validity_hours:
         violations.append("GPU_CREDIT_30D_WINDOW_EXPIRED")
 
-    billed_hours = active_hours + powered_off_hours
     burn_micro_usd = compute_gpu_credit_burn_micro_usd(
         active_hours, powered_off_hours, 0, hourly_rate_micro_usd
     )
@@ -353,20 +455,37 @@ def classify_and_route_post410_endpoint(
     sunset_epoch_sec: int = FIRECRAWL_V1_SUNSET_EPOCH_SEC,
 ) -> Post410EndpointDecision:
     """Fail-closed router for post-sunset HTTP 410 /v1/* and legacy /v2/extract paths."""
-    if not isinstance(path, str) or not path.strip():
-        raise ValueError("path must be a non-empty string")
+    clean_path = normalize_firecrawl_endpoint_path(path)
     _require_non_negative_int(now_epoch_sec, "now_epoch_sec")
     _require_non_negative_int(sunset_epoch_sec, "sunset_epoch_sec")
     if observed_http_status is not None:
         _require_non_negative_int(observed_http_status, "observed_http_status")
+        if observed_http_status < 100 or observed_http_status > 599:
+            raise ValueError(
+                f"observed_http_status must be in [100, 599], got {observed_http_status}"
+            )
 
-    clean_path = "/" + path.strip().lstrip("/").split("?", 1)[0].rstrip("/")
+    if clean_path in _V1_TO_V2_ROUTE_MAP:
+        endpoint_gen = "v1_legacy"
+        mapped, needs_schema = _V1_TO_V2_ROUTE_MAP[clean_path]
+    elif clean_path == "/v2/extract":
+        endpoint_gen = "v2_extract_legacy"
+        mapped, needs_schema = ("/v2/agent", True)
+    elif clean_path in FIRECRAWL_ACTIVE_V2_ENDPOINTS:
+        endpoint_gen = "v2_active"
+        mapped, needs_schema = (clean_path, False)
+    else:
+        raise ValueError(f"Unsupported Firecrawl endpoint path: {clean_path}")
+
     is_post_sunset = now_epoch_sec >= sunset_epoch_sec
+    is_retryable_transient = observed_http_status in (None, 429, 502, 503, 504)
+    is_terminal_4xx = (
+        observed_http_status is not None
+        and 400 <= observed_http_status < 500
+        and observed_http_status != 429
+    )
 
     if observed_http_status == 410:
-        mapped, needs_schema = _V1_TO_V2_ROUTE_MAP.get(
-            clean_path, ("/v2/scrape", clean_path.endswith("/extract"))
-        )
         return Post410EndpointDecision(
             allow_direct_call=False,
             retry_allowed=False,
@@ -375,10 +494,7 @@ def classify_and_route_post410_endpoint(
             reason_code="HTTP_410_ENDPOINT_REMOVED_NO_RETRY",
         )
 
-    if clean_path.startswith("/v1/"):
-        mapped, needs_schema = _V1_TO_V2_ROUTE_MAP.get(
-            clean_path, ("/v2/scrape", False)
-        )
+    if endpoint_gen == "v1_legacy":
         if is_post_sunset:
             return Post410EndpointDecision(
                 allow_direct_call=False,
@@ -387,15 +503,27 @@ def classify_and_route_post410_endpoint(
                 requires_json_schema_format=needs_schema,
                 reason_code="POST_SUNSET_V1_BLOCKED_REWRITE_V2",
             )
+        if is_terminal_4xx:
+            return Post410EndpointDecision(
+                allow_direct_call=False,
+                retry_allowed=False,
+                target_path=mapped,
+                requires_json_schema_format=needs_schema,
+                reason_code=(
+                    "HTTP_402_QUOTA_CREDIT_EXHAUSTED"
+                    if observed_http_status == 402
+                    else f"HTTP_{observed_http_status}_CLIENT_OR_AUTH_BLOCKED"
+                ),
+            )
         return Post410EndpointDecision(
             allow_direct_call=True,
-            retry_allowed=(observed_http_status in (None, 429, 502, 503, 504)),
+            retry_allowed=is_retryable_transient,
             target_path=mapped,
             requires_json_schema_format=needs_schema,
             reason_code="PRE_SUNSET_V1_MIGRATION_RECOMMENDED",
         )
 
-    if clean_path == "/v2/extract":
+    if endpoint_gen == "v2_extract_legacy":
         return Post410EndpointDecision(
             allow_direct_call=False,
             retry_allowed=False,
@@ -404,14 +532,22 @@ def classify_and_route_post410_endpoint(
             reason_code="LEGACY_V2_EXTRACT_REDIRECT_TO_V2_AGENT",
         )
 
-    if clean_path in ("/v2/scrape", "/v2/crawl", "/v2/map", "/v2/search", "/v2/agent"):
-        retry_ok = observed_http_status in (None, 429, 502, 503, 504)
+    if is_terminal_4xx:
         return Post410EndpointDecision(
-            allow_direct_call=(observed_http_status != 401 and observed_http_status != 403),
-            retry_allowed=retry_ok,
+            allow_direct_call=False,
+            retry_allowed=False,
             target_path=clean_path,
             requires_json_schema_format=False,
-            reason_code="ACTIVE_V2_ENDPOINT",
+            reason_code=(
+                "HTTP_402_QUOTA_CREDIT_EXHAUSTED"
+                if observed_http_status == 402
+                else f"HTTP_{observed_http_status}_CLIENT_OR_AUTH_BLOCKED"
+            ),
         )
-
-    raise ValueError(f"Unsupported Firecrawl endpoint path: {clean_path}")
+    return Post410EndpointDecision(
+        allow_direct_call=True,
+        retry_allowed=is_retryable_transient,
+        target_path=clean_path,
+        requires_json_schema_format=False,
+        reason_code="ACTIVE_V2_ENDPOINT",
+    )
