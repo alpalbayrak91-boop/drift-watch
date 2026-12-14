@@ -108,3 +108,4 @@ jobs:
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchMulticloudVmAndPost410CliffSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchSimpsonKitagawaSoundness.lean
           ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchGrantRadarChronoLawSoundness.lean
+          ~/.elan/bin/lean --trust=0 -DwarningAsError=true formal/DriftWatchCardlessSearchParetoRouterSoundness.lean
