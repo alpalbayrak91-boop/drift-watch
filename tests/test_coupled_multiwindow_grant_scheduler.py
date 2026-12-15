@@ -17,16 +17,12 @@ import random
 import sys
 import unittest
 
-_HERE = Path(__file__).resolve().parent
-_CANDIDATE_SRCS = (_HERE, _HERE.parent / "src", _HERE.parent / "src" / "drift_watch")
-for _p in _CANDIDATE_SRCS:
+_ROOT = Path(__file__).resolve().parent.parent
+for _p in (_ROOT, _ROOT / "src"):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-try:
-    from drift_watch import coupled_multiwindow_grant_scheduler as cmgs
-except ImportError:
-    import coupled_multiwindow_grant_scheduler as cmgs  # type: ignore[no-redef]
+from src.drift_watch import coupled_multiwindow_grant_scheduler as cmgs
 
 
 class CoupledMultiWindowGrantSchedulerTests(unittest.TestCase):
