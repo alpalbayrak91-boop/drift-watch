@@ -1,0 +1,37 @@
+# Drift-Watch (drift-watch v4.1.0)
+
+> Zero-dependency MIT Python 3.10+ and Cloudflare Workers TypeScript sequential API, MCP, policy, and cloud quota drift radar combining coprime Weyl HTTP 304 conditional scheduling, Lorden/Moustakides two-sided CUSUM, Page-Hinkley cumulative deviation, Ville anytime-valid supermartingale e-processes, V8-exact RFC 8785 JCS canonicalization, O(log N) RFC 6962 Merkle transparency receipts, multi-cliff API sunset/surcharge guards, and 141 machine-checked Pure-Init Lean 4 theorems.
+
+## Author and Citation
+- Author: Alp Albayrak (ORCID: https://orcid.org/0009-0008-9737-4477)
+- Affiliation: Independent researcher, Istanbul, Turkiye
+- License: MIT
+- Repository: https://github.com/alpalbayrak91-boop/drift-watch
+- Citation metadata: `CITATION.cff` and `.zenodo.json`
+
+## Core Modules (`src/drift_watch/`, `worker/`, `server/`, `migrations/`)
+- `src/drift_watch/weyl_scheduler.py`: Coprime Weyl phase scheduler `(idx * 167 + 1) mod 288` (`gcd(167, 288) = 1`), RFC 9110 `ETag` / `If-None-Match` HTTP 304 conditional polling, and deterministic clause-scoped policy quota extractor.
+- `src/drift_watch/sequential_cusum.py`: Integer basis-point two-sided CUSUM, Page-Hinkley cumulative deviation (`trunc_div` JS parity), Ville non-negative supermartingale e-process (`2 / alpha` threshold), and transient HTTP 429/502/503/504 burst quarantine.
+- `src/drift_watch/merkle_transparency.py`: ECMA-262 / V8-exact RFC 8785 JCS canonicalization (`-0.0 -> "0"`, UTF-16 key ordering, non-finite float rejection) and `O(log N)` binary-carry RFC 6962 Merkle accumulator (`0x00` leaf / `0x01` internal node domain separation) with offline inclusion and consistency proof verifiers.
+- `src/drift_watch/ietf_ratelimit_v5_etag_guard.py`: IETF RateLimit header structured-field parser and conditional cache validator.
+- `src/drift_watch/tls_saas_passkey_aws_guard.py`: RFC 9773 ACME ARI certificate renewal window and custom-domain TLS cliff guard.
+- `src/drift_watch/bigquery_dryrun_byte_guard.py` and `src/drift_watch/cache_cliff_spendguard.py`: Deterministic query byte-cap and split-billing overage preflight guards.
+- `src/drift_watch/cli.py`: Command-line entrypoint (`drift-watch`) for policy extraction, sequential drift auditing, and RFC 6962 receipt verification.
+- `worker/cf_drift_watch_v4.ts` and `migrations/0001_drift_watch_v4_d1.sql`: Zero-scan D1 SQLite edge runtime using disjoint partial and covering indexes (`idx_dw_targets_cold_start`, `idx_dw_targets_active_due`).
+- `server/drift_watch_edge_mirror.py`: Localhost-bound (`127.0.0.1`) Strict-CSP3 scale-to-zero mirror server.
+
+## Formal Lean 4 Proofs (`formal/`)
+- `formal/DriftWatchV4Formal.lean` and `formal/DriftWatchStreamSoundness.lean`: Core Weyl bijection, CUSUM/Ville supermartingale stopping, and RFC 6962 Merkle frontier soundness theorems compiled with `lean --trust=0 -DwarningAsError=true` (Pure `Init`, zero external dependencies).
+- `formal/DriftWatchIetfRateLimitV5EtagSoundness.lean`, `formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean`, `formal/DriftWatchCalendarWindowSoundness.lean`, `formal/DriftWatchBigQueryDryRunByteGuardSoundness.lean`, and companion domain guard proofs (48 Pure-Init Lean 4 files, 141 verified theorems).
+
+## Reproducible Benchmark (`bench/`)
+- `bench/driftbench_50/run_driftbench_50.py`: Deterministic 50-endpoint x 360-tick (`18,000` observations, seed `20261127`) comparative benchmark evaluating persistent schema/quota/latency/policy drifts against stationary HTTP 304, diurnal, and transient 3-tick HTTP 429 burst scenarios.
+
+## How to Verify Locally
+```bash
+python3 -m pip install --no-deps -e .
+python3 -W error::DeprecationWarning -m unittest discover -s tests -p "test_*.py" -v
+python3 bench/driftbench_50/run_driftbench_50.py
+lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
+lean --trust=0 -DwarningAsError=true formal/DriftWatchStreamSoundness.lean
+```
