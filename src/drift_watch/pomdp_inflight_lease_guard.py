@@ -475,6 +475,21 @@ class PomdpInflightLeaseTracker:
         """Auto-expire stale leases at `now_ms`, then settle active or late post-TTL lease idempotently."""
         now = _require_nonneg_strict_int("now_ms", now_ms)
         status = _require_pos_strict_int("http_status", http_status)
+        validated_observed_remaining: Optional[int] = (
+            None
+            if observed_remaining_header is None
+            else _require_nonneg_strict_int("observed_remaining_header", observed_remaining_header)
+        )
+        validated_header_epoch: Optional[int] = (
+            None
+            if header_epoch_ms is None
+            else _require_nonneg_strict_int("header_epoch_ms", header_epoch_ms)
+        )
+        validated_billed_units: Optional[int] = (
+            None
+            if actual_billed_units is None
+            else _require_nonneg_strict_int("actual_billed_units", actual_billed_units)
+        )
 
         if lease_id in self._settled_lease_ids:
             raise KeyError(f"Already settled lease_id: {lease_id}")
@@ -499,30 +514,24 @@ class PomdpInflightLeaseTracker:
             billed = 0
             recredited = lease.reserved_units
             self._recredited_304_units += recredited
-            if observed_remaining_header is not None and header_epoch_ms is not None:
-                self.observe_ratelimit_header(observed_remaining_header, header_epoch_ms)
+            if validated_observed_remaining is not None and validated_header_epoch is not None:
+                self.observe_ratelimit_header(validated_observed_remaining, validated_header_epoch)
         elif status == 429:
-            billed = (
-                0
-                if actual_billed_units is None
-                else _require_nonneg_strict_int("actual_billed_units", actual_billed_units)
-            )
+            billed = 0 if validated_billed_units is None else validated_billed_units
             recredited = 0
             self._upstream_429_count += 1
-            self._r_obs = 0
-            if header_epoch_ms is not None and _require_nonneg_strict_int("header_epoch_ms", header_epoch_ms) >= self._observed_header_epoch_ms:
-                self._observed_header_epoch_ms = _require_nonneg_strict_int("header_epoch_ms", header_epoch_ms)
+            if validated_header_epoch is None:
+                self._r_obs = 0
+            elif validated_header_epoch >= self._observed_header_epoch_ms:
+                self._r_obs = 0
+                self._observed_header_epoch_ms = validated_header_epoch
         else:
-            billed = (
-                lease.reserved_units
-                if actual_billed_units is None
-                else _require_nonneg_strict_int("actual_billed_units", actual_billed_units)
-            )
+            billed = lease.reserved_units if validated_billed_units is None else validated_billed_units
             recredited = max(0, lease.reserved_units - billed)
             self._settled_billed_units += billed
-            if observed_remaining_header is not None and header_epoch_ms is not None:
-                if _require_nonneg_strict_int("header_epoch_ms", header_epoch_ms) >= self._observed_header_epoch_ms:
-                    self.observe_ratelimit_header(observed_remaining_header, header_epoch_ms)
+            if validated_observed_remaining is not None and validated_header_epoch is not None:
+                if validated_header_epoch >= self._observed_header_epoch_ms:
+                    self.observe_ratelimit_header(validated_observed_remaining, validated_header_epoch)
                 else:
                     self._r_obs = max(0, self._r_obs - billed)
             else:
@@ -799,6 +808,16 @@ def evaluate_sovereign_gpu_circuit_breaker(
                 allowed=False,
                 circuit_state="CIRCUIT_OPEN_LOCK80_EXCEEDED",
                 reason="BLOCKED_SOFT_ALERT_LOCK80_CEILING",
+                enforcement_mode=spec.enforcement_mode,
+                projected_spend_micro_usd=projected,
+                effective_ceiling_micro_usd=eff_ceiling,
+                orphan_audit=orphan,
+            )
+        if not local_kill_switch_armed:
+            return GpuCircuitDecision(
+                allowed=True,
+                circuit_state="CIRCUIT_CLOSED_UNARMED_OVERRIDE_LOCK80",
+                reason="ALLOWED_UNARMED_OVERRIDE_LOCK80",
                 enforcement_mode=spec.enforcement_mode,
                 projected_spend_micro_usd=projected,
                 effective_ceiling_micro_usd=eff_ceiling,

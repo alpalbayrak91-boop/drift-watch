@@ -427,5 +427,113 @@ class TestPomdpInflightLeaseGuard(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+    def test_27_soft_alert_unarmed_override_uses_distinct_unarmed_labels(self) -> None:
+        for pid in ("hetzner_cloud", "scaleway_elements"):
+            override = evaluate_sovereign_gpu_circuit_breaker(
+                pid,
+                accrued_micro_usd=2_000_000,
+                inflight_micro_usd=1_000_000,
+                job_worst_case_micro_usd=5_000_000,
+                voucher_budget_micro_usd=10_000_000,
+                local_kill_switch_armed=False,
+                zero_card_overage_policy=False,
+            )
+            self.assertTrue(override.allowed, msg=pid)
+            self.assertEqual(override.circuit_state, "CIRCUIT_CLOSED_UNARMED_OVERRIDE_LOCK80", msg=pid)
+            self.assertEqual(override.reason, "ALLOWED_UNARMED_OVERRIDE_LOCK80", msg=pid)
+            self.assertEqual(override.effective_ceiling_micro_usd, 8_000_000, msg=pid)
+
+            over_lock80 = evaluate_sovereign_gpu_circuit_breaker(
+                pid,
+                accrued_micro_usd=2_000_000,
+                inflight_micro_usd=1_000_000,
+                job_worst_case_micro_usd=5_000_001,
+                voucher_budget_micro_usd=10_000_000,
+                local_kill_switch_armed=False,
+                zero_card_overage_policy=False,
+            )
+            self.assertFalse(over_lock80.allowed, msg=pid)
+            self.assertEqual(over_lock80.circuit_state, "CIRCUIT_OPEN_LOCK80_EXCEEDED", msg=pid)
+            self.assertEqual(over_lock80.reason, "BLOCKED_SOFT_ALERT_LOCK80_CEILING", msg=pid)
+
+        armed = evaluate_sovereign_gpu_circuit_breaker(
+            "hetzner_cloud",
+            accrued_micro_usd=2_000_000,
+            inflight_micro_usd=1_000_000,
+            job_worst_case_micro_usd=5_000_000,
+            voucher_budget_micro_usd=10_000_000,
+            local_kill_switch_armed=True,
+            zero_card_overage_policy=False,
+        )
+        self.assertTrue(armed.allowed)
+        self.assertEqual(armed.circuit_state, "CIRCUIT_CLOSED_ARMED_LOCK80")
+        self.assertEqual(armed.reason, "ALLOWED_ARMED_KILLSWITCH_LOCK80")
+
+    def test_28_settle_lease_429_stale_header_epoch_preserves_fresh_r_obs(self) -> None:
+        tracker = PomdpInflightLeaseTracker(
+            provider_id="groq_chat",
+            initial_r_obs=50,
+            safety_floor=5,
+            initial_header_epoch_ms=5_000,
+            default_lease_ttl_ms=10_000,
+        )
+        dec = tracker.acquire_lease("stale_429_req", 3, now_ms=5_100)
+        self.assertTrue(dec.admitted)
+        self.assertEqual(tracker.reserved_inflight, 3)
+
+        out = tracker.settle_lease(
+            "stale_429_req",
+            429,
+            now_ms=5_200,
+            header_epoch_ms=4_500,
+        )
+        self.assertEqual(out.http_status, 429)
+        self.assertEqual(out.updated_r_obs, 50)
+        self.assertEqual(tracker.r_obs, 50)
+        self.assertEqual(tracker.observed_header_epoch_ms, 5_000)
+        self.assertEqual(out.reserved_inflight_after, 0)
+        self.assertEqual(out.r_eff_after, 45)
+        self.assertEqual(tracker.upstream_429_count, 1)
+
+    def test_29_settle_lease_429_fresh_missing_and_invalid_header_epoch(self) -> None:
+        tracker = PomdpInflightLeaseTracker(
+            provider_id="github_rest",
+            initial_r_obs=40,
+            safety_floor=2,
+            initial_header_epoch_ms=5_000,
+            default_lease_ttl_ms=10_000,
+        )
+        self.assertTrue(tracker.acquire_lease("eq_429", 2, now_ms=5_100).admitted)
+        out_eq = tracker.settle_lease("eq_429", 429, now_ms=5_150, header_epoch_ms=5_000)
+        self.assertEqual(out_eq.updated_r_obs, 0)
+        self.assertEqual(tracker.observed_header_epoch_ms, 5_000)
+
+        tracker.observe_ratelimit_header(30, 6_000)
+        self.assertEqual(tracker.r_obs, 30)
+        self.assertTrue(tracker.acquire_lease("new_429", 2, now_ms=6_100).admitted)
+        out_new = tracker.settle_lease("new_429", 429, now_ms=6_150, header_epoch_ms=6_500)
+        self.assertEqual(out_new.updated_r_obs, 0)
+        self.assertEqual(tracker.observed_header_epoch_ms, 6_500)
+
+        tracker.observe_ratelimit_header(25, 7_000)
+        self.assertEqual(tracker.r_obs, 25)
+        self.assertTrue(tracker.acquire_lease("none_429", 2, now_ms=7_100).admitted)
+        out_none = tracker.settle_lease("none_429", 429, now_ms=7_150)
+        self.assertEqual(out_none.updated_r_obs, 0)
+        self.assertEqual(tracker.observed_header_epoch_ms, 7_000)
+
+        tracker.observe_ratelimit_header(20, 8_000)
+        self.assertTrue(tracker.acquire_lease("inv_429", 2, now_ms=8_100).admitted)
+        with self.assertRaises(ValueError):
+            tracker.settle_lease("inv_429", 429, now_ms=8_150, header_epoch_ms=-1)
+        with self.assertRaises(ValueError):
+            tracker.settle_lease("inv_429", 429, now_ms=8_150, header_epoch_ms=True)  # type: ignore[arg-type]
+        self.assertEqual(tracker.active_lease_count, 1)
+        self.assertEqual(tracker.reserved_inflight, 2)
+        self.assertEqual(tracker.r_obs, 20)
+        clean_out = tracker.settle_lease("inv_429", 200, now_ms=8_200)
+        self.assertEqual(clean_out.updated_r_obs, 18)
+
+
 if __name__ == "__main__":
     unittest.main()
