@@ -794,7 +794,36 @@ from .cardless_search_pareto_router import (
     verify_zero_ascii36,
 )
 
+from .multiformat_ratelimit_depletion_guard import (
+    DEFAULT_MAX_BACKOFF_MS,
+    DEFAULT_UNBOUNDED_OUTPUT_RESERVATION,
+    DepletionGuardDecision,
+    NormalizedQuotaWindow,
+    compute_openrouter_free_rpd_limit,
+    disambiguate_numeric_reset_ms,
+    effective_token_reservation,
+    evaluate_multiformat_depletion_guard,
+    next_pacific_midnight_reset_ms,
+    next_utc_midnight_reset_ms,
+    normalize_provider_headers,
+    parse_go_duration_ms,
+    predict_conservative_tte_ms,
+)
+
 __all__ = [
+    "DEFAULT_MAX_BACKOFF_MS",
+    "DEFAULT_UNBOUNDED_OUTPUT_RESERVATION",
+    "DepletionGuardDecision",
+    "NormalizedQuotaWindow",
+    "compute_openrouter_free_rpd_limit",
+    "disambiguate_numeric_reset_ms",
+    "effective_token_reservation",
+    "evaluate_multiformat_depletion_guard",
+    "next_pacific_midnight_reset_ms",
+    "next_utc_midnight_reset_ms",
+    "normalize_provider_headers",
+    "parse_go_duration_ms",
+    "predict_conservative_tte_ms",
     "__version__",
     "AWS_EXPLORE_6_TASKS",
     "AwsFreePlanShieldReport",
