@@ -1,37 +1,99 @@
-# Drift-Watch (drift-watch v4.1.0)
+# Drift-Watch
 
-> Zero-dependency MIT Python 3.10+ and Cloudflare Workers TypeScript sequential API, MCP, policy, and cloud quota drift radar combining coprime Weyl HTTP 304 conditional scheduling, Lorden/Moustakides two-sided CUSUM, Page-Hinkley cumulative deviation, Ville anytime-valid supermartingale e-processes, V8-exact RFC 8785 JCS canonicalization, O(log N) RFC 6962 Merkle transparency receipts, multi-cliff API sunset/surcharge guards, and 141 machine-checked Pure-Init Lean 4 theorems.
+> Open-source Python, TypeScript edge, and Lean 4 framework for proactive API drift monitoring, quota-aware scheduling, sequential change-point detection, cryptographic transparency logging, and formal runtime safety guards.
 
-## Author and Citation
-- Author: Alp Albayrak (ORCID: https://orcid.org/0009-0008-9737-4477)
-- Affiliation: Independent researcher, Istanbul, Turkiye
-- License: MIT
-- Repository: https://github.com/alpalbayrak91-boop/drift-watch
-- Citation metadata: `CITATION.cff` and `.zenodo.json`
+Author: Alp Albayrak | ORCID: https://orcid.org/0009-0008-9737-4477 | License: MIT | Repository: https://github.com/alpalbayrak91-boop/drift-watch
 
-## Core Modules (`src/drift_watch/`, `worker/`, `server/`, `migrations/`)
-- `src/drift_watch/weyl_scheduler.py`: Coprime Weyl phase scheduler `(idx * 167 + 1) mod 288` (`gcd(167, 288) = 1`), RFC 9110 `ETag` / `If-None-Match` HTTP 304 conditional polling, and deterministic clause-scoped policy quota extractor.
-- `src/drift_watch/sequential_cusum.py`: Integer basis-point two-sided CUSUM, Page-Hinkley cumulative deviation (`trunc_div` JS parity), Ville non-negative supermartingale e-process (`2 / alpha` threshold), and transient HTTP 429/502/503/504 burst quarantine.
-- `src/drift_watch/merkle_transparency.py`: ECMA-262 / V8-exact RFC 8785 JCS canonicalization (`-0.0 -> "0"`, UTF-16 key ordering, non-finite float rejection) and `O(log N)` binary-carry RFC 6962 Merkle accumulator (`0x00` leaf / `0x01` internal node domain separation) with offline inclusion and consistency proof verifiers.
-- `src/drift_watch/ietf_ratelimit_v5_etag_guard.py`: IETF RateLimit header structured-field parser and conditional cache validator.
-- `src/drift_watch/tls_saas_passkey_aws_guard.py`: RFC 9773 ACME ARI certificate renewal window and custom-domain TLS cliff guard.
-- `src/drift_watch/bigquery_dryrun_byte_guard.py` and `src/drift_watch/cache_cliff_spendguard.py`: Deterministic query byte-cap and split-billing overage preflight guards.
-- `src/drift_watch/cli.py`: Command-line entrypoint (`drift-watch`) for policy extraction, sequential drift auditing, and RFC 6962 receipt verification.
-- `worker/cf_drift_watch_v4.ts` and `migrations/0001_drift_watch_v4_d1.sql`: Zero-scan D1 SQLite edge runtime using disjoint partial and covering indexes (`idx_dw_targets_cold_start`, `idx_dw_targets_active_due`).
-- `server/drift_watch_edge_mirror.py`: Localhost-bound (`127.0.0.1`) Strict-CSP3 scale-to-zero mirror server.
+Drift-Watch combines deterministic low-discrepancy probing, sequential statistical detectors, Merkle transparency logs, and machine-checked Lean 4 soundness proofs across 51 Python modules in `src/drift_watch/` and 48 Lean 4 files in `formal/`. Every referenced repository file below links directly to `main`.
 
-## Formal Lean 4 Proofs (`formal/`)
-- `formal/DriftWatchV4Formal.lean` and `formal/DriftWatchStreamSoundness.lean`: Core Weyl bijection, CUSUM/Ville supermartingale stopping, and RFC 6962 Merkle frontier soundness theorems compiled with `lean --trust=0 -DwarningAsError=true` (Pure `Init`, zero external dependencies).
-- `formal/DriftWatchIetfRateLimitV5EtagSoundness.lean`, `formal/DriftWatchTlsSaasPasskeyAwsSoundness.lean`, `formal/DriftWatchCalendarWindowSoundness.lean`, `formal/DriftWatchBigQueryDryRunByteGuardSoundness.lean`, and companion domain guard proofs (48 Pure-Init Lean 4 files, 141 verified theorems).
+## Core Library
 
-## Reproducible Benchmark (`bench/`)
-- `bench/driftbench_50/run_driftbench_50.py`: Deterministic 50-endpoint x 360-tick (`18,000` observations, seed `20261127`) comparative benchmark evaluating persistent schema/quota/latency/policy drifts against stationary HTTP 304, diurnal, and transient 3-tick HTTP 429 burst scenarios.
+- [README.md](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/README.md): Project overview, architecture, installation, and usage documentation.
+- [pyproject.toml](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/pyproject.toml): Python package metadata, dependencies, and build configuration.
+- [src/drift_watch/__init__.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/__init__.py): Top-level package exports for Drift-Watch.
+- [src/drift_watch/weyl_scheduler.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/weyl_scheduler.py): Weyl low-discrepancy probe scheduler for balanced monitoring coverage.
+- [src/drift_watch/sequential_cusum.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/sequential_cusum.py): Sequential CUSUM change-point detector for streaming drift signals.
+- [src/drift_watch/merkle_transparency.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/merkle_transparency.py): Append-only Merkle tree transparency log for auditable probe records.
+- [src/drift_watch/cli.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/cli.py): Command-line interface for running monitors, audits, and checks.
 
-## How to Verify Locally
-```bash
-python3 -m pip install --no-deps -e .
-python3 -W error::DeprecationWarning -m unittest discover -s tests -p "test_*.py" -v
-python3 bench/driftbench_50/run_driftbench_50.py
-lean --trust=0 -DwarningAsError=true formal/DriftWatchV4Formal.lean
-lean --trust=0 -DwarningAsError=true formal/DriftWatchStreamSoundness.lean
-```
+## Domain Guard Modules
+
+- [src/drift_watch/agentic_web_consent_quota_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/agentic_web_consent_quota_guard.py): Automated web consent and quota boundary guard.
+- [src/drift_watch/batch_cache_ramp_2pcrl_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/batch_cache_ramp_2pcrl_guard.py): Batch cache ramp and two-phase rate-limit guard.
+- [src/drift_watch/bigquery_dryrun_byte_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/bigquery_dryrun_byte_guard.py): BigQuery dry-run byte-scan budget guard.
+- [src/drift_watch/bounty_gate_and_billing_cap_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/bounty_gate_and_billing_cap_guard.py): Bounty eligibility gate and billing cap guard.
+- [src/drift_watch/cache_cliff_spendguard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/cache_cliff_spendguard.py): Cache-cliff spend anomaly guard.
+- [src/drift_watch/cache_ttl_tool_surcharge_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/cache_ttl_tool_surcharge_guard.py): Cache TTL expiry and tool-surcharge guard.
+- [src/drift_watch/calendar_window_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/calendar_window_guard.py): Calendar billing and quota window boundary guard.
+- [src/drift_watch/cardless_search_pareto_router.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/cardless_search_pareto_router.py): Pareto router for cardless search endpoint selection.
+- [src/drift_watch/cmrp_forge_modal_openalex_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/cmrp_forge_modal_openalex_guard.py): Guard for CMRP, Forge, Modal, and OpenAlex APIs.
+- [src/drift_watch/coupled_agentic_search_jan2027_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/coupled_agentic_search_jan2027_guard.py): Coupled search quota guard for January 2027 transition rules.
+- [src/drift_watch/coupled_reset_whittle_hier_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/coupled_reset_whittle_hier_guard.py): Hierarchical Whittle index guard for coupled quota resets.
+- [src/drift_watch/crow_v1_1_epoch402_multidialect_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/crow_v1_1_epoch402_multidialect_guard.py): Multi-dialect epoch and HTTP 402 payment guard.
+- [src/drift_watch/dbif_whittle_gpu_zdr_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/dbif_whittle_gpu_zdr_guard.py): Whittle-indexed GPU zero-data-retention guard.
+- [src/drift_watch/dec2026_sunset_surcharge_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/dec2026_sunset_surcharge_guard.py): December 2026 deprecation sunset and surcharge guard.
+- [src/drift_watch/ds_entropic_whittle_search_federation_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/ds_entropic_whittle_search_federation_guard.py): Entropic Whittle index guard for federated search quotas.
+- [src/drift_watch/empirical_yield_epigraph_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/empirical_yield_epigraph_guard.py): Empirical yield epigraph constraint guard.
+- [src/drift_watch/fcac_dual_shadow_governance_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/fcac_dual_shadow_governance_guard.py): Dual-shadow governance guard for FCAC rules.
+- [src/drift_watch/firecrawl_extract_cutover_and_sor_chain_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/firecrawl_extract_cutover_and_sor_chain_guard.py): Extraction cutover and SOR-chain guard.
+- [src/drift_watch/firecrawl_v2_rag_tariff_cliff_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/firecrawl_v2_rag_tariff_cliff_guard.py): RAG tariff-cliff guard for v2 extraction endpoints.
+- [src/drift_watch/firecrawl_v2_serp_wa_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/firecrawl_v2_serp_wa_guard.py): SERP and web-archive tariff guard for v2 endpoints.
+- [src/drift_watch/frontier_context_tokenizer_cliff_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/frontier_context_tokenizer_cliff_guard.py): Context-window and tokenizer billing-cliff guard.
+- [src/drift_watch/github_nat_ratelimit_304_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/github_nat_ratelimit_304_guard.py): GitHub NAT rate-limit and HTTP 304 conditional-request guard.
+- [src/drift_watch/grant_radar_chrono_rust_gate.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/grant_radar_chrono_rust_gate.py): Grant-radar chronological gating rules with Rust parity checks.
+- [src/drift_watch/hazard_whittle_dialect_router.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/hazard_whittle_dialect_router.py): Hazard-rate Whittle router across API dialects.
+- [src/drift_watch/ietf_ratelimit_v5_etag_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/ietf_ratelimit_v5_etag_guard.py): IETF RateLimit v5 header and ETag validation guard.
+- [src/drift_watch/inference_quota_whittle_v2_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/inference_quota_whittle_v2_guard.py): Second-generation Whittle inference quota guard.
+- [src/drift_watch/inflight_hold_window_and_fallback_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/inflight_hold_window_and_fallback_guard.py): In-flight hold-window and fallback routing guard.
+- [src/drift_watch/multicloud_vm_and_post410_cliff_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/multicloud_vm_and_post410_cliff_guard.py): Multi-cloud VM pricing and HTTP 410 sunset-cliff guard.
+- [src/drift_watch/openrouter_substitution_overflow_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/openrouter_substitution_overflow_guard.py): Substitution and overflow routing guard.
+- [src/drift_watch/pandora_nc_dialect_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/pandora_nc_dialect_guard.py): Pandora non-cooperative dialect routing guard.
+- [src/drift_watch/pcro_solvency_sprt_allpay_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/pcro_solvency_sprt_allpay_guard.py): PCRO solvency, SPRT stopping, and all-pay auction guard.
+- [src/drift_watch/pomdp_inflight_lease_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/pomdp_inflight_lease_guard.py): POMDP in-flight lease allocation and renewal guard.
+- [src/drift_watch/quota_ledger_24h_reweight_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/quota_ledger_24h_reweight_guard.py): Rolling 24-hour quota ledger reweighting guard.
+- [src/drift_watch/quota_reset_and_index_cliff_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/quota_reset_and_index_cliff_guard.py): Quota reset boundary and index-cliff guard.
+- [src/drift_watch/quota_reset_and_payload_cliff_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/quota_reset_and_payload_cliff_guard.py): Quota reset boundary and payload-size cliff guard.
+- [src/drift_watch/retryinfo_sse529_pacific_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/retryinfo_sse529_pacific_guard.py): RetryInfo, SSE HTTP 529 backoff, and Pacific reset guard.
+- [src/drift_watch/sadw_obs_quota_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/sadw_obs_quota_guard.py): Observation quota guard for SADW pipelines.
+- [src/drift_watch/scholarly_hub_tariff_304_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/scholarly_hub_tariff_304_guard.py): Scholarly hub tariff and HTTP 304 caching guard.
+- [src/drift_watch/simpson_kitagawa_audit_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/simpson_kitagawa_audit_guard.py): Simpson paradox and Kitagawa decomposition audit guard.
+- [src/drift_watch/soroban_v30_wasmi_v29_metering_xdr_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/soroban_v30_wasmi_v29_metering_xdr_guard.py): Soroban v30 / Wasmi v29 metering and XDR budget guard.
+- [src/drift_watch/tls_saas_passkey_aws_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/tls_saas_passkey_aws_guard.py): TLS, SaaS, passkey, and AWS quota/security guard.
+- [src/drift_watch/tobit_eb_litellm_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/tobit_eb_litellm_guard.py): Tobit empirical-Bayes censoring guard for proxy telemetry.
+- [src/drift_watch/voice_escrow_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/voice_escrow_guard.py): Voice-session escrow and duration-cap guard.
+
+Additional specialized guard modules reside in `src/drift_watch/` (51 Python modules total on `main`).
+
+## Edge, Server, and Database
+
+- [worker/cf_drift_watch_v4.ts](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/worker/cf_drift_watch_v4.ts): Cloudflare Worker v4 edge runtime for drift-watch telemetry and checks.
+- [migrations/0001_drift_watch_v4_d1.sql](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/migrations/0001_drift_watch_v4_d1.sql): Initial D1 SQLite schema migration for Drift-Watch v4.
+- [server/drift_watch_edge_mirror.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/server/drift_watch_edge_mirror.py): Python mirror server matching edge v4 behavior for local execution and testing.
+
+## Formal Lean 4 Proofs
+
+- [formal/DriftWatchV4Formal.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/DriftWatchV4Formal.lean): Core Lean 4 formalization for Drift-Watch v4 invariants.
+- [formal/DriftWatchStreamSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/DriftWatchStreamSoundness.lean): Lean 4 soundness proof for streaming drift detection.
+- [formal/DriftWatchSimpsonKitagawaSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/DriftWatchSimpsonKitagawaSoundness.lean): Lean 4 soundness proof for Simpson-Kitagawa audit decompositions.
+- [formal/DriftWatchGrantRadarChronoLawSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/DriftWatchGrantRadarChronoLawSoundness.lean): Lean 4 soundness proof for grant-radar chronological gating rules.
+- [formal/DriftWatchPomdpInflightLeaseSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/DriftWatchPomdpInflightLeaseSoundness.lean): Lean 4 soundness proof for POMDP in-flight lease invariants.
+- [formal/pcro/DriftWatchPcroSolvencySprtAllpaySoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/pcro/DriftWatchPcroSolvencySprtAllpaySoundness.lean): Lean 4 soundness proof for PCRO solvency, SPRT, and all-pay bounds.
+- [formal/soroban/DriftWatchSorobanMeteringXdrSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/soroban/DriftWatchSorobanMeteringXdrSoundness.lean): Lean 4 soundness proof for Soroban metering and XDR bounds.
+
+Additional domain soundness proofs reside under `formal/` (48 Lean 4 files total on `main`).
+
+## Benchmark
+
+- [bench/driftbench_50/run_driftbench_50.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/bench/driftbench_50/run_driftbench_50.py): Runner script for the 50-scenario DriftBench suite.
+- [bench/driftbench_50/SUMMARY.md](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/bench/driftbench_50/SUMMARY.md): Summary report of DriftBench-50 results.
+- [bench/driftbench_50/results.json](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/bench/driftbench_50/results.json): Structured JSON output from DriftBench-50.
+
+## Optional
+
+- [CITATION.cff](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/CITATION.cff): Machine-readable citation metadata (Alp Albayrak, ORCID 0009-0008-9737-4477).
+- [.zenodo.json](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/.zenodo.json): Zenodo deposit and archival metadata.
+- [SECURITY.md](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/SECURITY.md): Security policy and vulnerability reporting guidance.
+- [CONTRIBUTING.md](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/CONTRIBUTING.md): Contribution guidelines and development workflow.
+- [LICENSE](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/LICENSE): MIT License text.
+- [funding.json](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/funding.json): Project funding manifest.
+- [.github/workflows/ci.yml](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/.github/workflows/ci.yml): GitHub Actions continuous integration workflow.
