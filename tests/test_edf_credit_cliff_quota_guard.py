@@ -19,7 +19,7 @@ for _p in (_ROOT, _ROOT / "src"):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from drift_watch.edf_credit_cliff_quota_guard import (
+from src.drift_watch.edf_credit_cliff_quota_guard import (
     EntityRetentionContext,
     EvaluatedWorkload,
     QuotaWorkloadItem,
