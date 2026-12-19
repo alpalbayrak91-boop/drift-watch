@@ -4,7 +4,7 @@
 
 Author: Alp Albayrak | ORCID: https://orcid.org/0009-0008-9737-4477 | License: MIT | Repository: https://github.com/alpalbayrak91-boop/drift-watch
 
-Drift-Watch combines deterministic low-discrepancy probing, sequential statistical detectors, Merkle transparency logs, and machine-checked Lean 4 soundness proofs across 51 Python modules in `src/drift_watch/` and 48 Lean 4 files in `formal/`. Every referenced repository file below links directly to `main`.
+Drift-Watch combines deterministic low-discrepancy probing, sequential statistical detectors, Merkle transparency logs, and machine-checked Lean 4 soundness proofs across 52 Python modules in `src/drift_watch/` and 49 Lean 4 files in `formal/`. Every referenced repository file below links directly to `main`.
 
 ## Core Library
 
@@ -62,7 +62,9 @@ Drift-Watch combines deterministic low-discrepancy probing, sequential statistic
 - [src/drift_watch/tobit_eb_litellm_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/tobit_eb_litellm_guard.py): Tobit empirical-Bayes censoring guard for proxy telemetry.
 - [src/drift_watch/voice_escrow_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/voice_escrow_guard.py): Voice-session escrow and duration-cap guard.
 
-Additional specialized guard modules reside in `src/drift_watch/` (51 Python modules total on `main`).
+- [src/drift_watch/multiformat_ratelimit_depletion_guard.py](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/src/drift_watch/multiformat_ratelimit_depletion_guard.py): Multi-format HTTP rate-limit header normalizer (Go duration, float delta seconds, Unix epoch milliseconds, Pacific midnight RPD, monthly trial cap, and IETF structured fields) with pre-reset depletion throttling.
+
+Additional specialized guard modules reside in `src/drift_watch/` (52 Python modules total on `main`).
 
 ## Edge, Server, and Database
 
@@ -80,7 +82,9 @@ Additional specialized guard modules reside in `src/drift_watch/` (51 Python mod
 - [formal/pcro/DriftWatchPcroSolvencySprtAllpaySoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/pcro/DriftWatchPcroSolvencySprtAllpaySoundness.lean): Lean 4 soundness proof for PCRO solvency, SPRT, and all-pay bounds.
 - [formal/soroban/DriftWatchSorobanMeteringXdrSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/soroban/DriftWatchSorobanMeteringXdrSoundness.lean): Lean 4 soundness proof for Soroban metering and XDR bounds.
 
-Additional domain soundness proofs reside under `formal/` (48 Lean 4 files total on `main`).
+- [formal/DriftWatchMultiformatDepletionSoundness.lean](https://github.com/alpalbayrak91-boop/drift-watch/blob/main/formal/DriftWatchMultiformatDepletionSoundness.lean): Pure-Init Lean 4 soundness proof for epoch-ms disambiguation, 16K output reservation cliff prevention, and coupled multi-window depletion pacing.
+
+Additional domain soundness proofs reside under `formal/` (49 Lean 4 files total on `main`).
 
 ## Benchmark
 
