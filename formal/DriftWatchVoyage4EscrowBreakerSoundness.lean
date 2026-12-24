@@ -1,8 +1,8 @@
 -- SPDX-FileCopyrightText: 2026 Alp Albayrak
 -- SPDX-License-Identifier: MIT
 /-
-  Formal Soundness Specification: Voyage-4 Asymmetric 400M Sync/Opt-Out Guard (IS-AMAHMUT-F76265),
-  Escrow Unbacked Phantom-Credit Quarantine (IS-AMAHMUT-B0C315 Audit), and Idempotent Circuit-Breaker
+  Formal Soundness Specification: Voyage-4 Asymmetric 400M Sync/Opt-Out Guard (IS-TASK-F76265),
+  Escrow Unbacked Phantom-Credit Quarantine (IS-TASK-B0C315 Audit), and Idempotent Circuit-Breaker
   tripped_at State-Transition Guard (IS-BLG-4D980C72).
 
   HONESTY SCOPE DECLARATION (WHAT IS PROVED vs WHAT IS NOT PROVED):

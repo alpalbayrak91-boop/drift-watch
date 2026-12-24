@@ -648,7 +648,6 @@ class RustCtypesScorerBridge:
         candidates.extend([
             here.parent / "libgrant_radar_rust_scorer.so",
             here.parent.parent.parent / "rust" / "libgrant_radar_rust_scorer.so",
-            Path("/home/alp/agent-hub/projects/konu5_grant_radar_chrono_95fe10/libgrant_radar_rust_scorer.so"),
         ])
 
         for cand in candidates:
@@ -660,7 +659,6 @@ class RustCtypesScorerBridge:
             rs_candidates = [
                 here.parent.parent.parent / "rust" / "grant_radar_rust_scorer.rs",
                 here.parent / "grant_radar_rust_scorer.rs",
-                Path("/home/alp/agent-hub/projects/konu5_grant_radar_chrono_95fe10/grant_radar_rust_scorer.rs"),
             ]
             rustc_bin = shutil.which("rustc")
             if rustc_bin is None:

@@ -1968,7 +1968,7 @@ def run_crn300_bootstrapped_batch_cache_ablation(num_seeds: int = 300) -> Dict[s
         p0_post_expiry_leak_micro += 15 * MICRO_USD_PER_USD
 
     summary: Dict[str, object] = {
-        "benchmark_id": "CRN300-IS-AMAHMUT-33D9A3-2PCRL-V2",
+        "benchmark_id": "CRN300-IS-TASK-33D9A3-2PCRL-V2",
         "seeds": seeds,
         "p0_naive_429_total": p0_429,
         "p0_naive_policy_errors": p0_policy_err,

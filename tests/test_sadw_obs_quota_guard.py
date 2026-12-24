@@ -13,7 +13,7 @@ try:
     from drift_watch import sadw_obs_quota_guard as m
 except ImportError:
     try:
-        from tools import is_amahmut_f59978_af459e_sadw_cf_obs_guard as m  # type: ignore[no-redef]
+        from tools import is_task_f59978_af459e_sadw_cf_obs_guard as m  # type: ignore[no-redef]
     except ImportError:
         import sadw_obs_quota_guard as m  # type: ignore[no-redef]
 

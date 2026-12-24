@@ -3,7 +3,7 @@
 /-
   DriftWatchSadwV2Soundness.lean
   Tarih: 2026-12-02
-  Proje: AlpLab KONU-5-FIRSAT-KOTA-RADARI (IS-AMAHMUT-F59978)
+  Proje: AlpLab KONU-5-FIRSAT-KOTA-RADARI (IS-TASK-F59978)
   Derleme: lean --trust=0 -DwarningAsError=true formal/DriftWatchSadwV2Soundness.lean
   KURAL-3: Tum parasal referanslar yalniz USD cinsindendir (sifir ASCII-36 bayt).
 

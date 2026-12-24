@@ -4,7 +4,7 @@
 Renewal-Reward ETag-less / Telemetry TTL Guard, and Cyber/AI-Safety Grant CSV Gate.
 
 Author: Alp Albayrak, Independent researcher, Istanbul, Turkiye (ORCID: 0009-0008-9737-4477)
-Package: SAAT-mahmutmaho31-202612051835 (IS-GUNDEM-08 / KONU-5-FIRSAT-KOTA-RADARI)
+Package: SAAT-workerl-202612051835 (IS-GUNDEM-08 / KONU-5-FIRSAT-KOTA-RADARI)
 Currency Policy: USD only (zero ASCII-36 bytes).
 
 Implements 5 live-verified OpenAlex method-transfer operators across 10 disjoint subfields:

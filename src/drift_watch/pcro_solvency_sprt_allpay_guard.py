@@ -888,7 +888,7 @@ def build_deterministic_konu5_receipt() -> dict[str, Any]:
 
     body: Mapping[str, Any] = {
         "schema": "alplab.konu5.is_gundem_08.pcro_solvency_sprt_allpay.v1",
-        "paket_kodu": "SAAT-mahmutmaho31-202612051535",
+        "paket_kodu": "SAAT-workerl-202612051535",
         "konu_id": "KONU-5-FIRSAT-KOTA-RADARI",
         "is_id": "IS-GUNDEM-08",
         "cost_usd": "0.0000 USD",
