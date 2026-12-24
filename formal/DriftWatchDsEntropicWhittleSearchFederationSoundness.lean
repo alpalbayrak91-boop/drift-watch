@@ -2,7 +2,7 @@
 SPDX-FileCopyrightText: 2026 Alp Albayrak
 SPDX-License-Identifier: MIT
 
-KONU-5 / IS-AMAHMUT-13DDBF:
+KONU-5 / IS-TASK-13DDBF:
 Sifir-Maliyetli Arama Federasyonu (Firecrawl Gov/Research + Exa Starter + Tavily Basic + Brave)
 ve P95 Siki max_completion_tokens Sinirli DS-EntropicWhittle Yonlendirici Saglamlik Teoremleri.
 

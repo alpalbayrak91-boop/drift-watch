@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""Unit tests for bounty_gate_and_billing_cap_guard (SAAT-mahmutmaho31-202612051005)."""
+"""Unit tests for bounty_gate_and_billing_cap_guard (SAAT-workerl-202612051005)."""
 
 from __future__ import annotations
 

@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 # Drift-Watch Bounty Signal/Trial Gate, Billing-Bypass Payout Cap & Solo Grant Soundness
 
 Author: Alp Albayrak, Independent researcher, Istanbul, Turkiye (ORCID 0009-0008-9737-4477)
-Package: SAAT-mahmutmaho31-202612051005 | Track: KONU-5-FIRSAT-KOTA-RADARI
+Package: SAAT-workerl-202612051005 | Track: KONU-5-FIRSAT-KOTA-RADARI
 Currency Hygiene (KURAL-3): Zero ASCII-36 characters anywhere in source or comments; USD only.
 
 ## NE KANITLAR (What Is Formally Proved Here — `bg01`..`bg14`)

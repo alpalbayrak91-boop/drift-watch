@@ -4,7 +4,7 @@
 Atlassian Forge Pre-Dunning, Modal 2026-09-01 Model-API, OpenAlex Credit & Meko ContextCon Verifier.
 
 Konu / Paket / Is:
-  - KONU-5-FIRSAT-KOTA-RADARI | SAAT-mahmutmaho31-202612042335
+  - KONU-5-FIRSAT-KOTA-RADARI | SAAT-workerl-202612042335
   - IS-FIRSAT-DISHAKEM-01 (Meko ContextCon 10,000.00 USD card + Codegeist 2026 Forge rovo:mcp verification)
   - Matches Lean 4.36.0 `Konu5CmrpForgeModalOpenAlexSoundness.lean` (21 universal theorems, 0 sorryAx).
 
@@ -563,7 +563,7 @@ def build_konu5_saat2335_receipt(write_path: Optional[Path] = None) -> Dict[str,
         date_iso="2027-01-05",
     )
     receipt: Dict[str, Any] = {
-        "paket_kodu": "SAAT-mahmutmaho31-202612042335",
+        "paket_kodu": "SAAT-workerl-202612042335",
         "konu_id": "KONU-5-FIRSAT-KOTA-RADARI",
         "cost_usd": "0.0000 USD",
         "crn_500_polymatroid": crn,

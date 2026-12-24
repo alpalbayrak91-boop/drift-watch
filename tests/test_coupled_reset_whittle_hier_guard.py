@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""IS-AMAHMUT-C22B7E: CoupledResetWhittle Hiyerarsik Kota Motoru Birim Testleri.
+"""IS-TASK-C22B7E: CoupledResetWhittle Hiyerarsik Kota Motoru Birim Testleri.
 
 Hem izole dizinde (konu5/komutan_dalga_20261204_00) hem de drift-watch paketi icinde
 (src/drift_watch/coupled_reset_whittle_hier_guard.py) sifir ek ayar ile calisir.

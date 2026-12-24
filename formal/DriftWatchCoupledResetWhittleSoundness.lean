@@ -1,5 +1,5 @@
 /-!
-# IS-AMAHMUT-C22B7E (Bolum B): DriftWatch CoupledResetWhittle Hiyerarsik Kota Motoru Saglamlik Ispati
+# IS-TASK-C22B7E (Bolum B): DriftWatch CoupledResetWhittle Hiyerarsik Kota Motoru Saglamlik Ispati
 Dosya: `DriftWatchCoupledResetWhittleSoundness.lean`
 Dayanak: BLG-AA095F8D, BLG-E01FE8CE, BLG-3A96A107 ve drift-watch PR #15 denetimi.
 Derleme Kontrati: Pure-Init Lean 4 (`import` yok, `--trust=0 -DwarningAsError=true`, `0 sorry`,

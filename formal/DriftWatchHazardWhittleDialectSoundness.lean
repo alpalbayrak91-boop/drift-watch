@@ -216,7 +216,7 @@ end DriftWatch.HazardWhittleDialect
 /-!
 # CrowV1.1 Epoch-Reset, HTTP 402/403 Zero-Card Quarantine & 18-Provider Multi-Dialect Soundness
 
-* **Konu / Paket / İş:** `KONU-5-FIRSAT-KOTA-RADARI` | `SAAT-mahmutmaho31-202612042035` |
+* **Konu / Paket / İş:** `KONU-5-FIRSAT-KOTA-RADARI` | `SAAT-workerl-202612042035` |
   `IS-GPT-HAKEM-GPT-FILO-20261204-3FB14D` & `IS-FIRSAT-DISHAKEM-01`.
 * **NE KANITLANDI (10 evrensel nicelikli Pure-Init Lean 4 teoremi `CROW18..CROW27`,
   `sorryAx` yok, sonlu `decide` taktiği yok):**

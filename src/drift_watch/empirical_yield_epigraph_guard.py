@@ -650,7 +650,7 @@ def build_audit_receipt() -> Dict[str, Any]:
     )
 
     bundle: Dict[str, Any] = {
-        "package": "SAAT-mahmutmaho31-202612060635",
+        "package": "SAAT-workerl-202612060635",
         "referee_coi0_target": "IS-BLG-C8D4D2EC",
         "budget_audit_target": "IS-K5-EMPIRICAL-PROJECT-BUDGET-ROI-ALLOCATOR-20261206",
         "currency": "USD",

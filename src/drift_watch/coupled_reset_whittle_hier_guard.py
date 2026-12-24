@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Alp Albayrak
 # SPDX-License-Identifier: MIT
-"""IS-AMAHMUT-C22B7E (Bolum B): CoupledResetWhittle Hiyerarsik Kota Motoru.
+"""IS-TASK-C22B7E (Bolum B): CoupledResetWhittle Hiyerarsik Kota Motoru.
 
 Dayanak: BLG-AA095F8D, BLG-E01FE8CE, BLG-3A96A107 ve drift-watch PR #15 denetimi.
 Sifir dis bagimlilik (yalniz Python 3.10+ standart kutuphane).
@@ -1139,7 +1139,7 @@ def run_self_verification() -> Dict[str, Any]:
     elapsed_s = round(time.perf_counter() - t_start, 3)
     out = {
         'module': 'coupled_reset_whittle_hier_guard.py',
-        'work_item': 'IS-AMAHMUT-C22B7E',
+        'work_item': 'IS-TASK-C22B7E',
         'elapsed_sec': elapsed_s,
         'chr36_count': src_text.count(chr(36)),
         'sha256_checked_text': hashlib.sha256(src_text.encode('utf-8')).hexdigest(),
