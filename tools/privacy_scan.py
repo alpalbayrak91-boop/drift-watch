@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Fail when a tracked text file contains private contact or infrastructure details.
 
 General patterns only: e-mail addresses, well-known key and token formats, carrier-grade NAT

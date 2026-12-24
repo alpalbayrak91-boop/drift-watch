@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for tools/privacy_scan.py. Samples are assembled at run time so this file stays clean."""
 import contextlib
 import importlib.util
