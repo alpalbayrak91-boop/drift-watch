@@ -370,7 +370,6 @@ def _execute_node_parity(payload: Dict[str, Any]) -> Dict[str, Any]:
             "DW_WORKER_URL": "file://" + pathname2url(str(WORKER_TS_PATH)),
             "DW_PARITY_INPUT": json.dumps(payload),
         }
-        import os
 
         merged_env = dict(os.environ)
         merged_env.update(env_base)
