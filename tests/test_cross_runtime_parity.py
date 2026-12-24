@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import os
 import shutil
 import subprocess
 import sys
@@ -352,7 +353,10 @@ def _build_test_vectors() -> Dict[str, Any]:
 def _execute_node_parity(payload: Dict[str, Any]) -> Dict[str, Any]:
     node_bin = shutil.which("node")
     if not node_bin:
-        raise RuntimeError("Node.js binary not found on PATH; cross-runtime parity requires Node.js")
+        # A laptop without Node.js skips this check and says so; CI must never skip it.
+        if os.environ.get("CI"):
+            raise RuntimeError("Node.js binary not found on PATH; cross-runtime parity requires Node.js")
+        raise unittest.SkipTest("Node.js not found: the Python and Worker results were not compared")
     if not WORKER_TS_PATH.is_file():
         raise FileNotFoundError(f"Missing TypeScript worker: {WORKER_TS_PATH}")
 

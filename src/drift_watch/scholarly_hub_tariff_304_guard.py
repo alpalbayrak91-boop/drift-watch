@@ -680,7 +680,7 @@ def run_crn500_scholarly_hub_ablation(
         if not ok_pub:
             naive_crossref_429s += 1
         ok_pol, _, _, _ = evaluate_crossref_pool_admission(
-            "AlpLab-research-bot/1.3 (mailto:alpalbayrak91@gmail.com)",
+            "AlpLab-research-bot/1.3 (mailto:contact@example.org)",
             "/works/10.1038/nature12373",
             conc,
             rps,
@@ -693,7 +693,7 @@ def run_crn500_scholarly_hub_ablation(
         if arr_rps > CROSSREF_POLITE_ARRAY_RPS:
             naive_crossref_array_429s += 1
         ok_arr_guarded, _, _, arr_cap = evaluate_crossref_pool_admission(
-            "AlpLab-research-bot/1.3 (mailto:alpalbayrak91@gmail.com)",
+            "AlpLab-research-bot/1.3 (mailto:contact@example.org)",
             "/works?query=combinatorics",
             conc,
             min(arr_rps, CROSSREF_POLITE_ARRAY_RPS),
