@@ -153,7 +153,7 @@ class TestScholarlyHubTariff304Guard(unittest.TestCase):
         self.assertEqual((pool_pub, c_pub, r_pub), ("public-single", 1, 5))
 
         ok_pol, pool_pol, c_pol, r_pol = evaluate_crossref_pool_admission(
-            "AlpLab-research-bot/1.3 (mailto:alpalbayrak91@gmail.com)",
+            "AlpLab-research-bot/1.3 (mailto:contact@example.org)",
             "/works/10.1038/nature12373",
             in_flight=3,
             current_rps=9,
@@ -162,7 +162,7 @@ class TestScholarlyHubTariff304Guard(unittest.TestCase):
         self.assertEqual((pool_pol, c_pol, r_pol), ("polite-single", 3, 10))
 
         ok_arr_pol_bad, pool_arr_pol, c_arr_pol, r_arr_pol = evaluate_crossref_pool_admission(
-            "AlpLab-research-bot/1.3 (mailto:alpalbayrak91@gmail.com)",
+            "AlpLab-research-bot/1.3 (mailto:contact@example.org)",
             "/works?query=extremal+graph",
             in_flight=2,
             current_rps=4,
@@ -187,12 +187,12 @@ class TestScholarlyHubTariff304Guard(unittest.TestCase):
         self.assertEqual((cls_no_em, ok_no_em), ("MISSING_EMAIL_422", False))
 
         cls_ok, ok_ok, lim_ok = classify_unpaywall_route(
-            "/v2/10.1038/nature12373?email=alpalbayrak91@gmail.com", daily_used=79_999
+            "/v2/10.1038/nature12373?email=contact@example.org", daily_used=79_999
         )
         self.assertEqual((cls_ok, ok_ok, lim_ok), ("SINGLETON_FREE_100K_DAY", True, 100_000))
 
         cls_cap, ok_cap, _ = classify_unpaywall_route(
-            "/v2/10.1038/nature12373?email=alpalbayrak91@gmail.com", daily_used=80_000
+            "/v2/10.1038/nature12373?email=contact@example.org", daily_used=80_000
         )
         self.assertEqual((cls_cap, ok_cap), ("LOCK80_THROTTLED", False))
 

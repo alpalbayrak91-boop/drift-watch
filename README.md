@@ -158,7 +158,7 @@ lean --trust=0 -DwarningAsError=true formal/DriftWatchDec2026SunsetGuardSoundnes
 # 1. Install editable Python package (zero third-party runtime dependencies)
 python3 -m pip install -e .
 
-# 2. Run full unit + Python <-> Node.js WebCrypto cross-runtime parity suite
+# 2. Run the full suite; the Python <-> Node.js WebCrypto parity check needs Node.js and is skipped without it
 python3 -W error::DeprecationWarning -m unittest discover -s tests -v
 
 # 3. Scan an endpoint trace, emit SARIF v2.1.0 + RFC 6962 receipt, and verify offline
